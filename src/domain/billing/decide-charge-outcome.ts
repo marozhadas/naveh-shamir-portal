@@ -12,6 +12,8 @@ import type { BillingTransactionKind, BillingTransactionStatus } from "@/types/b
  *  - a confirmed failure opens the existing 7-day grace period (the page stays live) and schedules NOTHING: there is no automatic
  *    retry (C) - the field `autoRetry` is the literal `false` in every non-success decision;
  *  - an uncertain result changes nothing and demands a reconciliation by a person; never a retry;
+ *  - authorise-only / dry run: the card was only VALIDATED. The decision changes NOTHING: no subscription change, no revenue row, no
+ *    paid cycle, no activation, no event - the attempt is just recorded as "authorised" (the database enforces the same rule);
  *  - cancel (E): a charge that goes through for a subscription that was canceled meanwhile is recorded and flagged for review - it
  *    never reactivates the subscription, and nothing is refunded automatically.
  * Money never comes from the provider's text: the amount is the one we asked for (the attempt's snapshot price).
@@ -21,6 +23,8 @@ export const AUTOMATIC_RETRY_ENABLED = false as const;
 
 export type ChargeOutcome =
   | { kind: "succeeded"; providerPaymentId: string; providerDocumentId: string | null }
+  /** An authorise-only request (a dry run) that the provider validated. Never a charge. */
+  | { kind: "authorised"; providerPaymentId: string | null; providerDocumentId: string | null }
   /** The provider answered with a business error. It is NOT proven that nothing was charged: treated as a failed-unverified charge. */
   | { kind: "rejected"; reason: string | null }
   /** Timeout, network error, 5xx, TechnicalError, unreadable / inconsistent reply, ValidPayment=false, VAT unproven. */
@@ -53,7 +57,7 @@ export type SubscriptionPatch = {
   next_billing_at?: string | null;
 };
 
-export type AttemptStatus = "succeeded" | "failed" | "uncertain";
+export type AttemptStatus = "succeeded" | "failed" | "uncertain" | "authorised";
 export type BusinessEventType = "subscription_activated" | "payment_recovered" | "payment_failed";
 
 export type AttentionReason = "failed-unverified" | "uncertain-needs-reconciliation" | "charged-after-cancel";
@@ -70,6 +74,15 @@ export type OutcomeTransaction = {
 };
 
 export type OutcomeDecision =
+  | {
+      kind: "authorised";
+      attemptStatus: "authorised";
+      patch: Record<string, never>;
+      transaction: null;
+      businessEvent: null;
+      activatePlan: false;
+      attention: null;
+    }
   | {
       kind: "payment-succeeded";
       attemptStatus: "succeeded";
@@ -112,6 +125,10 @@ export function decideChargeOutcome(input: { subscription: OutcomeSubscription; 
   const nowIso = now.toISOString();
   const wasCanceled = sub.status === "canceled" || sub.status === "expired";
   const wasInTrouble = sub.status === "grace-period" || sub.status === "past-due";
+
+  if (outcome.kind === "authorised") {
+    return { kind: "authorised", attemptStatus: "authorised", patch: {}, transaction: null, businessEvent: null, activatePlan: false, attention: null };
+  }
 
   if (outcome.kind === "uncertain") {
     return { kind: "uncertain", attemptStatus: "uncertain", patch: {}, transaction: null, businessEvent: null, activatePlan: false, attention: "uncertain-needs-reconciliation", autoRetry: AUTOMATIC_RETRY_ENABLED };

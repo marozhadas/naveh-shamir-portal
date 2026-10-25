@@ -9,7 +9,7 @@ import {
   type SavedPaymentMethod,
   type UnconfirmedReason,
 } from "@/domain/payments/payment-provider";
-import { chargeSumitCustomer, createSumitCustomer, getSumitPayment, getSumitPaymentMethod, removeSumitPaymentMethod, setSumitPaymentMethod, type SumitPayment } from "./client";
+import { chargeSumitCustomer, createSumitCustomer, getSumitPayment, getSumitPaymentMethod, listSumitPayments, removeSumitPaymentMethod, setSumitPaymentMethod, type SumitPayment } from "./client";
 import { getSumitConfig } from "./config";
 
 /** A sanity ceiling against a bug producing a huge charge (2,000 ILS, well above the highest plan price). */
@@ -53,6 +53,7 @@ function toPaymentResult(payment: SumitPayment, extra: { mode: PaymentMode; amou
     occurredAt: payment.date,
     providerStatusText: payment.statusDescription ?? payment.status ?? null,
     documentUrl: extra.documentUrl,
+    documentId: payment.documentId,
     cardMask: payment.cardMask,
   };
 }
@@ -110,6 +111,26 @@ export function createSumitPaymentProvider(): PaymentProvider {
       // A read-back: SUMIT documents no field that separates a captured charge from an authorise-only one, and the configuration may
       // have changed since the payment was made - so the mode is "unknown" and a valid payment is only "unconfirmed", never "succeeded".
       return toPaymentResult(await getSumitPayment(paymentId), { mode: "unknown", amountProven: false, documentUrl: null });
+    },
+
+    async listPayments(input) {
+      // Read-only. At most a few pages; every payment is a read-back (never "succeeded"). A row without a customer, or more pages than
+      // we read, makes the list INCOMPLETE - absence in it then proves nothing (and even a complete list is not proof).
+      const MAX_PAGES = 5;
+      const payments: PaymentResult[] = [];
+      let complete = true;
+      let startIndex = 0;
+      for (let page = 0; page < MAX_PAGES; page += 1) {
+        const batch = await listSumitPayments({ dateFrom: input.from, dateTo: input.to, startIndex });
+        for (const payment of batch.payments) {
+          if (payment.customerId === null) complete = false;
+          else if (payment.customerId === input.customerId) payments.push(toPaymentResult(payment, { mode: "unknown", amountProven: false, documentUrl: null }));
+        }
+        if (!batch.hasNextPage) return { payments, complete };
+        if (batch.payments.length === 0) return { payments, complete: false };
+        startIndex += batch.payments.length;
+      }
+      return { payments, complete: false };
     },
   };
 }

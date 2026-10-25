@@ -5,6 +5,8 @@ These tests run `supabase/pending-migrations/20261026000000_billing_automation_f
 site. `guard.ts` refuses any host that is not `localhost` / `127.0.0.1` / `::1`.
 
 ## What is tested
+Three files: `billing-foundation.dbtest.ts` (the 2C-2 migration), `billing-runner.dbtest.ts` (2C-3: the runner, the atomic outcome, crashes, dry runs, reconciliation - against a MOCK of SUMIT, never the real one) and `billing-rollback.dbtest.ts` (UP then DOWN equals the baseline).
+
 - the kill switch (off by default, a missing row means off, production needs `customer_failure_notices_ready`);
 - the claim function's rules under a row lock, and real parallel runs (25 connections on one subscription, three runners over 30,
   the run cap, re-claim races) - exactly one attempt, never two;

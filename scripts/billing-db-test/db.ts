@@ -7,6 +7,7 @@ import { assertLocalTestDatabase, withDatabaseName } from "./guard";
 export const ROOT = path.resolve(__dirname, "..", "..");
 export const BASELINE_SQL = path.join(__dirname, "baseline.sql");
 export const FOUNDATION_SQL = path.join(ROOT, "supabase", "pending-migrations", "20261026000000_billing_automation_foundation.sql");
+export const RUNNER_SQL = path.join(ROOT, "supabase", "pending-migrations", "20261027000000_billing_runner_foundation.sql");
 export const DATA_FIX_SQL = path.join(ROOT, "supabase", "pending-migrations", "20261026010000_backfill_launch_price_ends_at.MANUAL-DATA-FIX.sql");
 
 export const read = (file: string) => readFileSync(file, "utf8");
@@ -19,7 +20,16 @@ export async function createIsolatedDatabase(adminUrl: string | undefined): Prom
   const name = `billing_test_${randomBytes(5).toString("hex")}`;
   const admin = new Client({ connectionString: base.toString() });
   await admin.connect();
-  await admin.query(`create database ${name}`);
+  // CREATE DATABASE copies template1 and fails with 55006 while another session (for example the previous test database being dropped) still holds it: wait and try again
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      await admin.query(`create database ${name}`);
+      break;
+    } catch (error) {
+      if ((error as { code?: string }).code !== "55006" || attempt >= 20) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 150));
+    }
+  }
   await admin.end();
 
   const url = withDatabaseName(base, name);
@@ -29,6 +39,7 @@ export async function createIsolatedDatabase(adminUrl: string | undefined): Prom
   try {
     await setup.query(read(BASELINE_SQL));
     await setup.query(read(FOUNDATION_SQL));
+    await setup.query(read(RUNNER_SQL));
   } finally {
     await setup.end();
   }
@@ -78,8 +89,8 @@ export async function seed(db: Queryable, o: SeedOptions = {}) {
   if (card) await db.query("insert into public.billing_payment_methods (business_registration_id, owner_id, provider, provider_customer_id, card_mask) values ($1, $2, 'sumit', '2503329106', 'XXXXXXXXXXXX0772')", [reg, user]);
   const sub = (
     await db.query(
-      `insert into public.business_subscriptions (business_registration_id, owner_id, plan_id, status, trial_started_at, trial_ends_at, billing_interval, price_amount_ils, price_version, is_launch_price, payment_provider, offer_code, trial_days)
-       values ($1, $2, 'plus', $3, coalesce($4::timestamptz, now() - interval '31 days'), now() + ($5 || ' days')::interval, 'monthly', $6, 'launch-2026', $7, $8, 'launch_standard', 30) returning id`,
+      `insert into public.business_subscriptions (business_registration_id, owner_id, plan_id, status, trial_started_at, trial_ends_at, next_billing_at, billing_interval, price_amount_ils, price_version, is_launch_price, payment_provider, offer_code, trial_days)
+       values ($1, $2, 'plus', $3, coalesce($4::timestamptz, now() - interval '31 days'), now() + ($5 || ' days')::interval, case when $8::text = 'sumit' then now() + ($5 || ' days')::interval else null end, 'monthly', $6, 'launch-2026', $7, $8, 'launch_standard', 30) returning id`,
       [reg, user, status, trialStartedAt, String(endsInDays), priceIls, launch, provider],
     )
   ).rows[0].id as string;

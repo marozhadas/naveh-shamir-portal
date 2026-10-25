@@ -187,7 +187,8 @@ describe("Stage 1 guard rails (static)", () => {
       "components/business-dashboard/SubscriptionStatusCard/SubscriptionStatusCard.tsx",
       "lib/business-owner/payment-resume.ts",
     ];
-    const allowed = ["lib/sumit/", "lib/payments/", "domain/payments/", "repositories/sumit-payment-method-service", "lib/payme/dormant.ts", ...registrationStep];
+    // (Stage 2C: the billing runner and its pure logic. They are wired to NOTHING yet - see the guard in lib/billing/charge-runner.guard.test.ts.)
+    const allowed = ["lib/sumit/", "lib/payments/", "domain/payments/", "lib/billing/", "domain/billing/", "repositories/sumit-payment-method-service", "lib/payme/dormant.ts", ...registrationStep];
     for (const file of walk(root)) {
       const rel = path.relative(root, file).replace(/\\/g, "/");
       // production code only: a test may mock or name a SUMIT module

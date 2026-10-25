@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { assertLocalTestDatabase, withDatabaseName } from "./guard";
 
@@ -38,7 +38,8 @@ describe("the isolated billing database tests can only reach a local Postgres", 
 });
 
 describe("the isolated suite never reaches the project's database settings", () => {
-  const files = ["db.ts", "billing-foundation.dbtest.ts"].map((name) => readFileSync(path.join(__dirname, name), "utf8"));
+  const names = ["db.ts", "pg-store.ts", "mock-provider.ts", ...readdirSync(__dirname).filter((name) => name.endsWith(".dbtest.ts"))];
+  const files = names.map((name) => readFileSync(path.join(__dirname, name), "utf8"));
 
   it("does not read the application's environment or keys", () => {
     for (const source of files) {

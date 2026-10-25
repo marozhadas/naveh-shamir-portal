@@ -7,14 +7,14 @@ describe("domain/billing is pure", () => {
   const files = readdirSync(__dirname).filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts"));
 
   it("has the expected modules", () => {
-    expect(files.sort()).toEqual(["billing-schedule.ts", "decide-cancel.ts", "decide-charge-outcome.ts", "decide-due-charge.ts", "israel-time.ts", "price-decision.ts", "stale-claims.ts"]);
+    expect(files.sort()).toEqual(["billing-schedule.ts", "classify-provider-result.ts", "decide-cancel.ts", "decide-charge-outcome.ts", "decide-due-charge.ts", "israel-time.ts", "price-decision.ts", "stale-claims.ts"]);
   });
 
   it.each(files)("%s imports only other pure modules and types, and touches no I/O", (name) => {
     const source = readFileSync(path.join(__dirname, name), "utf8");
     const code = source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
     const imports = [...code.matchAll(/from "([^"]+)"/g)].map((match) => match[1]);
-    for (const specifier of imports) expect(specifier, name).toMatch(/^(\.\/|@\/domain\/subscription-grace-period$|@\/types\/)/);
+    for (const specifier of imports) expect(specifier, name).toMatch(/^(\.\/|@\/domain\/subscription-grace-period$|@\/domain\/payments\/payment-provider$|@\/types\/)/);
     expect(code, name).not.toMatch(/server-only|process\.env|fetch\(|supabase|createAdminSupabaseClient|setTimeout|setInterval|Math\.random|new Date\(\)|Date\.now\(\)/);
   });
 });
