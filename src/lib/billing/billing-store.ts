@@ -70,17 +70,28 @@ export type ApplyOutcomeRequest = {
   businessEvent: BusinessEventType | null;
   activatePlan: boolean;
   attention: AttentionReason | null;
+  /** Only when a PERSON resolves an uncertain attempt as paid: who, why, and whether the proof is their own check in SUMIT. */
+  resolvedBy?: string | null;
+  resolutionNote?: string | null;
+  manualEvidence?: boolean;
 };
 
 export type AttentionEventRequest = { providerEventId: string; eventType: string; registrationId: string; subscriptionId: string; message: string; summary: Record<string, unknown> };
 
-/** An attempt that needs a person (and the evidence we have about it). */
-export type OpenAttempt = {
+export type AttemptStatus = "claimed" | "succeeded" | "failed" | "uncertain" | "abandoned" | "authorised";
+
+/** An attempt and the evidence we hold about it. */
+export type AttemptRecord = {
   attemptId: string;
   subscriptionId: string;
   registrationId: string;
-  status: "claimed" | "uncertain";
+  status: AttemptStatus;
   mode: AttemptMode;
+  kind: "charge" | "renewal";
+  cycleIndex: number;
+  dueAt: Date;
+  periodStart: Date;
+  periodEnd: Date;
   amountAgorot: number;
   claimedAt: Date;
   requestSentAt: Date | null;
@@ -90,9 +101,26 @@ export type OpenAttempt = {
   providerValid: boolean | null;
   providerAmountAgorot: number | null;
   correlationRef: string | null;
+  providerDocumentId: string | null;
   escalatedAt: Date | null;
   reconciledAt: Date | null;
   reconciliationResult: string | null;
+  reconciliationPaymentId: string | null;
+  reconciliationNote: string | null;
+  resolvedBy: string | null;
+  resolutionNote: string | null;
+  resolutionEvidence: string | null;
+};
+
+/** An attempt that needs a person. */
+export type OpenAttempt = AttemptRecord & { status: "claimed" | "uncertain" };
+
+/** One attempt with the state of its subscription - what a person needs to resolve it. */
+export type AttemptDetail = AttemptRecord & {
+  businessName: string | null;
+  subscriptionStatus: SubscriptionStatus;
+  subscriptionPaymentFailedAt: Date | null;
+  subscriptionGracePeriodEndsAt: Date | null;
 };
 
 export type ReconciliationRecord = { attemptId: string; result: "payment-found" | "payment-not-found" | "ambiguous" | "inconclusive"; paymentId: string | null; note: string };
@@ -113,5 +141,8 @@ export interface BillingStore {
   sweepStaleClaims(leaseMinutes: number): Promise<number>;
   escalateUncertainAttempts(): Promise<number>;
   listOpenAttempts(): Promise<OpenAttempt[]>;
+  getAttempt(attemptId: string): Promise<AttemptDetail | null>;
   recordReconciliation(record: ReconciliationRecord): Promise<void>;
+  /** A person confirms (after checking SUMIT) that nothing was charged: the only way to release an open attempt. Needs who and a note. */
+  abandonAttempt(request: { attemptId: string; resolvedBy: string; note: string }): Promise<void>;
 }

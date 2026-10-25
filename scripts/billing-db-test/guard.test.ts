@@ -38,7 +38,7 @@ describe("the isolated billing database tests can only reach a local Postgres", 
 });
 
 describe("the isolated suite never reaches the project's database settings", () => {
-  const names = ["db.ts", "pg-store.ts", "mock-provider.ts", ...readdirSync(__dirname).filter((name) => name.endsWith(".dbtest.ts"))];
+  const names = ["db.ts", "pg-store.ts", "mock-provider.ts", "diagnostics.ts", "diagnostics.setup.ts", ...readdirSync(__dirname).filter((name) => name.endsWith(".dbtest.ts"))];
   const files = names.map((name) => readFileSync(path.join(__dirname, name), "utf8"));
 
   it("does not read the application's environment or keys", () => {
@@ -49,6 +49,13 @@ describe("the isolated suite never reaches the project's database settings", () 
       const used = [...code.matchAll(/process\.env\.([A-Z0-9_]+)/g)].map((match) => match[1]);
       expect(used.filter((name) => name !== "TEST_DATABASE_URL")).toEqual([]);
       expect(code).not.toMatch(/fetch\(|api\.sumit\.co\.il/);
+    }
+  });
+
+  it("a claim's due date and period start come from ONE instant (two separate clock reads differ by a millisecond now and then and made a test flaky)", () => {
+    for (const source of files) {
+      const code = source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+      expect(code).not.toMatch(/dueAt: new Date\(.*\), periodStart: new Date\(/);
     }
   });
 

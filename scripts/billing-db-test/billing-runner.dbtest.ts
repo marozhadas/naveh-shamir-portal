@@ -4,7 +4,7 @@ import { decideChargeOutcome } from "@/domain/billing/decide-charge-outcome";
 import { PaymentProviderError } from "@/domain/payments/payment-provider";
 import { runDueCharges, sweepAndEscalate, toApplyRequest } from "@/lib/billing/charge-runner";
 import { reconcileOneAttempt, reconcileOpenAttempts } from "@/lib/billing/reconcile";
-import { createIsolatedDatabase, cryptoRandomUuid, seed, type Isolated } from "./db";
+import { createIsolatedDatabase, cryptoRandomUuid, dueWindow, seed, type Isolated } from "./db";
 import { mockProvider, paymentResult } from "./mock-provider";
 import { createPgBillingStore, withOverrides } from "./pg-store";
 
@@ -178,7 +178,7 @@ describe.skipIf(!enabled)("the charge runner against a real local Postgres and a
         await ctx.db.pool.query("select public.expire_due_trials()");
         expect((await subOf(ctx, s.sub)).status).toBe("expired"); // 8 days > 7: no longer held ...
         expect((await attemptOf(ctx, s.sub)).status).toBe("uncertain"); // ... but the attempt stays open and escalated,
-        const claim = await ctx.store.claim({ subscriptionId: s.sub, runId: cryptoRandomUuid(), environment: "test", cycleIndex: 0, kind: "charge", amountAgorot: 3900, dueAt: new Date(), periodStart: new Date(), periodEnd: new Date(Date.now() + 86_400_000), mode: "capture", afterCustomerConfirmation: false });
+        const claim = await ctx.store.claim({ subscriptionId: s.sub, runId: cryptoRandomUuid(), environment: "test", cycleIndex: 0, kind: "charge", amountAgorot: 3900, ...dueWindow(0), periodEnd: new Date(Date.now() + 86_400_000), mode: "capture", afterCustomerConfirmation: false });
         expect(claim.attemptId).toBeNull(); // ... and nothing may be charged again
       });
     });
@@ -221,7 +221,7 @@ describe.skipIf(!enabled)("the charge runner against a real local Postgres and a
     it("the database itself refuses to make a dry run paid: no 'succeeded', no apply as paid, no transaction row, no production dry run", async () => {
       await withDb(async (ctx) => {
         const s = await seed(ctx.db.pool);
-        const claim = await ctx.store.claim({ subscriptionId: s.sub, runId: cryptoRandomUuid(), environment: "test", cycleIndex: 0, kind: "charge", amountAgorot: 3900, dueAt: new Date(Date.now() - 86_400_000), periodStart: new Date(Date.now() - 86_400_000), periodEnd: new Date(Date.now() + 29 * 86_400_000), mode: "authorise-only", afterCustomerConfirmation: false });
+        const claim = await ctx.store.claim({ subscriptionId: s.sub, runId: cryptoRandomUuid(), environment: "test", cycleIndex: 0, kind: "charge", amountAgorot: 3900, ...dueWindow(), periodEnd: new Date(Date.now() + 29 * 86_400_000), mode: "authorise-only", afterCustomerConfirmation: false });
         expect(claim.attemptId).not.toBeNull();
         const id = claim.attemptId as string;
         await expect(ctx.db.pool.query("update public.billing_charge_attempts set status = 'succeeded', finished_at = now(), provider_payment_id = 'X' where id = $1", [id])).rejects.toThrow(/mode_status/);
@@ -242,13 +242,13 @@ describe.skipIf(!enabled)("the charge runner against a real local Postgres and a
         expect((await one(ctx, "select active_plan_id from public.business_registrations where id = $1", [s.reg])).active_plan_id).toBe("basic");
         // and a capture attempt can never be 'authorised'
         const s2 = await seed(ctx.db.pool);
-        const c2 = await ctx.store.claim({ subscriptionId: s2.sub, runId: cryptoRandomUuid(), environment: "test", cycleIndex: 0, kind: "charge", amountAgorot: 3900, dueAt: new Date(Date.now() - 86_400_000), periodStart: new Date(Date.now() - 86_400_000), periodEnd: new Date(Date.now() + 29 * 86_400_000), mode: "capture", afterCustomerConfirmation: false });
+        const c2 = await ctx.store.claim({ subscriptionId: s2.sub, runId: cryptoRandomUuid(), environment: "test", cycleIndex: 0, kind: "charge", amountAgorot: 3900, ...dueWindow(), periodEnd: new Date(Date.now() + 29 * 86_400_000), mode: "capture", afterCustomerConfirmation: false });
         await expect(ctx.db.pool.query("select * from public.apply_charge_outcome($1, 'authorised')", [c2.attemptId])).rejects.toThrow(/never be recorded as authorised/);
         // production: no dry run at all
         await ctx.db.pool.query("update public.billing_settings set customer_failure_notices_ready = true");
         const s3 = await seed(ctx.db.pool);
         await expect(
-          ctx.store.claim({ subscriptionId: s3.sub, runId: cryptoRandomUuid(), environment: "production", cycleIndex: 0, kind: "charge", amountAgorot: 3900, dueAt: new Date(Date.now() - 86_400_000), periodStart: new Date(Date.now() - 86_400_000), periodEnd: new Date(Date.now() + 29 * 86_400_000), mode: "authorise-only", afterCustomerConfirmation: false }),
+          ctx.store.claim({ subscriptionId: s3.sub, runId: cryptoRandomUuid(), environment: "production", cycleIndex: 0, kind: "charge", amountAgorot: 3900, ...dueWindow(), periodEnd: new Date(Date.now() + 29 * 86_400_000), mode: "authorise-only", afterCustomerConfirmation: false }),
         ).rejects.toThrow(/production_capture/);
       });
     });
@@ -290,7 +290,7 @@ describe.skipIf(!enabled)("the charge runner against a real local Postgres and a
       return ctx.store.sweepStaleClaims(30);
     }
     const tryClaim = (ctx: Ctx, sub: string) =>
-      ctx.store.claim({ subscriptionId: sub, runId: cryptoRandomUuid(), environment: "test", cycleIndex: 0, kind: "charge", amountAgorot: 3900, dueAt: new Date(Date.now() - 86_400_000), periodStart: new Date(Date.now() - 86_400_000), periodEnd: new Date(Date.now() + 29 * 86_400_000), mode: "capture", afterCustomerConfirmation: false });
+      ctx.store.claim({ subscriptionId: sub, runId: cryptoRandomUuid(), environment: "test", cycleIndex: 0, kind: "charge", amountAgorot: 3900, ...dueWindow(), periodEnd: new Date(Date.now() + 29 * 86_400_000), mode: "capture", afterCustomerConfirmation: false });
 
     it("crash AFTER the answer was written down but BEFORE the outcome was applied: the payment id is kept; re-running sends nothing; a read-back confirms; a person records it once", async () => {
       await withDb(async (ctx) => {
@@ -339,12 +339,15 @@ describe.skipIf(!enabled)("the charge runner against a real local Postgres and a
           now: new Date(),
         });
         const request = toApplyRequest({ attemptId: open.attemptId, outcome: { kind: "succeeded", providerPaymentId: "PAY-1", providerDocumentId: "DOC-1" }, decision, result: null });
-        await ctx.store.applyOutcome(request);
-        await ctx.store.applyOutcome(request); // repeating it changes nothing
+        // without a documented person the database refuses; with the reconciliation's proof and a note it records
+        await expect(ctx.store.applyOutcome(request)).rejects.toThrow(/who resolved it/);
+        const documented = { ...request, resolvedBy: s.user, resolutionNote: "הנתונים אומתו מול SUMIT", manualEvidence: false };
+        await ctx.store.applyOutcome(documented);
+        await ctx.store.applyOutcome(documented); // repeating it changes nothing
         expect((await subOf(ctx, s.sub)).status).toBe("active");
         expect(await count(ctx, "billing_transactions", "provider_payment_id = 'PAY-1'")).toBe(1);
         expect(await count(ctx, "business_events_log", "event_type = 'subscription_activated'")).toBe(1);
-        expect((await attemptOf(ctx, s.sub)).status).toBe("succeeded");
+        expect(await attemptOf(ctx, s.sub)).toMatchObject({ status: "succeeded", resolved_by: s.user, resolution_evidence: "reconciliation" });
         expect(calls.charge).toHaveLength(1);
       });
     });
@@ -428,7 +431,7 @@ describe.skipIf(!enabled)("the charge runner against a real local Postgres and a
 
   describe("the atomic record of an outcome", () => {
     async function claimed(ctx: Ctx, s: { sub: string }) {
-      const claim = await ctx.store.claim({ subscriptionId: s.sub, runId: cryptoRandomUuid(), environment: "test", cycleIndex: 0, kind: "charge", amountAgorot: 3900, dueAt: new Date(Date.now() - 86_400_000), periodStart: new Date(Date.now() - 86_400_000), periodEnd: new Date(Date.now() + 29 * 86_400_000), mode: "capture", afterCustomerConfirmation: false });
+      const claim = await ctx.store.claim({ subscriptionId: s.sub, runId: cryptoRandomUuid(), environment: "test", cycleIndex: 0, kind: "charge", amountAgorot: 3900, ...dueWindow(), periodEnd: new Date(Date.now() + 29 * 86_400_000), mode: "capture", afterCustomerConfirmation: false });
       return claim.attemptId as string;
     }
     const tx = (amount = 3900) => JSON.stringify({ providerTransactionId: "PAY-A", kind: "charge", status: "succeeded", amountAgorot: amount, occurredAt: new Date().toISOString(), failureReason: null });
@@ -493,7 +496,7 @@ describe.skipIf(!enabled)("the charge runner against a real local Postgres and a
         const cancelling = await seed(ctx.db.pool);
         await ctx.db.pool.query("update public.business_subscriptions set next_billing_at = null where id = $1", [cancelling.sub]);
         const open = await seed(ctx.db.pool);
-        await ctx.store.claim({ subscriptionId: open.sub, runId: cryptoRandomUuid(), environment: "test", cycleIndex: 0, kind: "charge", amountAgorot: 3900, dueAt: new Date(Date.now() - 86_400_000), periodStart: new Date(Date.now() - 86_400_000), periodEnd: new Date(Date.now() + 29 * 86_400_000), mode: "capture", afterCustomerConfirmation: false });
+        await ctx.store.claim({ subscriptionId: open.sub, runId: cryptoRandomUuid(), environment: "test", cycleIndex: 0, kind: "charge", amountAgorot: 3900, ...dueWindow(), periodEnd: new Date(Date.now() + 29 * 86_400_000), mode: "capture", afterCustomerConfirmation: false });
         const candidates = await ctx.store.listCandidates(50);
         expect(candidates.map((c) => c.subscriptionId)).toEqual([due.sub]);
         expect(candidates[0]).toMatchObject({ paidCycles: 0, planId: "plus", providerCustomerId: "2503329106", pilotAllowed: true, isLaunchPrice: true, priceAmountIls: 39 });
@@ -517,11 +520,155 @@ describe.skipIf(!enabled)("the charge runner against a real local Postgres and a
     });
   });
 
+  describe("an uncertain charge is resolved only by a documented person with proof (approved policies I and J)", () => {
+    const byId = (ctx: Ctx, id: string) => one(ctx, "select * from public.billing_charge_attempts where id = $1", [id]);
+    const FAR = () => new Date(Date.now() + 29 * 86_400_000);
+    /** An ACTIVE subscription (its first cycle was paid) whose renewal (cycle 1) got an uncertain answer. */
+    async function makeUncertain(ctx: Ctx) {
+      const s = await seed(ctx.db.pool);
+      const first = await ctx.store.claim({ subscriptionId: s.sub, runId: cryptoRandomUuid(), environment: "test", cycleIndex: 0, kind: "charge", amountAgorot: 3900, ...dueWindow(), periodEnd: new Date(Date.now() - 3_600_000), mode: "capture", afterCustomerConfirmation: false });
+      if (!first.attemptId) throw new Error(`the first claim was refused: ${first.refusedReason}`);
+      await ctx.db.pool.query("select * from public.finish_charge_attempt($1, 'succeeded', 'PAY-0', 'DOC-0', '000', null)", [first.attemptId]);
+      await ctx.db.pool.query("update public.business_subscriptions set status = 'active', current_period_started_at = now() - interval '31 days', current_period_ends_at = now() - interval '1 day', next_billing_at = now() - interval '1 day' where id = $1", [s.sub]);
+      const claim = await ctx.store.claim({ subscriptionId: s.sub, runId: cryptoRandomUuid(), environment: "test", cycleIndex: 1, kind: "renewal", amountAgorot: 3900, ...dueWindow(), periodEnd: FAR(), mode: "capture", afterCustomerConfirmation: false });
+      if (!claim.attemptId) throw new Error(`the renewal claim was refused: ${claim.refusedReason}`);
+      const attemptId = claim.attemptId;
+      await ctx.store.markRequestSent(attemptId);
+      await ctx.db.pool.query("select * from public.finish_charge_attempt($1, 'uncertain', null, null, 'timeout', 'no answer')", [attemptId]);
+      return { ...s, attemptId };
+    }
+    async function paidRequest(ctx: Ctx, attemptId: string, paymentId: string) {
+      const detail = await ctx.store.getAttempt(attemptId);
+      if (!detail) throw new Error("attempt missing");
+      const outcome = { kind: "succeeded", providerPaymentId: paymentId, providerDocumentId: null } as const;
+      const decision = decideChargeOutcome({
+        subscription: { status: detail.subscriptionStatus, paymentFailedAt: detail.subscriptionPaymentFailedAt, gracePeriodEndsAt: detail.subscriptionGracePeriodEndsAt },
+        cycle: { cycleIndex: detail.cycleIndex, dueAt: detail.dueAt, nextDueAt: detail.periodEnd, amountAgorot: detail.amountAgorot },
+        attemptId,
+        outcome,
+        now: new Date(),
+      });
+      return toApplyRequest({ attemptId, outcome, decision, result: null });
+    }
+    const rejectedRequest = (attemptId: string) => ({ attemptId, outcome: "rejected" as const, providerPaymentId: null, providerDocumentId: null, providerDocumentNumber: null, providerStatus: null, error: "declined", patch: {}, transaction: null, businessEvent: null, activatePlan: false, attention: null });
+
+    it("scenario I: an ACTIVE subscription with an uncertain renewal stays active and visible, an alert exists, nothing is charged again and nothing is renewed or recognised as revenue", async () => {
+      await withDb(async (ctx) => {
+        const s = await makeUncertain(ctx);
+        const before = await subOf(ctx, s.sub);
+        await ctx.store.recordAttentionEvent({ providerEventId: `attempt:${s.attemptId}:uncertain-needs-reconciliation`, eventType: "uncertain-needs-reconciliation", registrationId: s.reg, subscriptionId: s.sub, message: "uncertain", summary: {} });
+        expect(await count(ctx, "billing_events", "event_type = 'uncertain-needs-reconciliation' and status = 'failed'")).toBe(1);
+
+        for (const days of [0, 4, 20]) {
+          await ctx.db.pool.query("update public.billing_charge_attempts set claimed_at = now() - ($2 || ' days')::interval where id = $1", [s.attemptId, String(days)]);
+          await ctx.store.escalateUncertainAttempts();
+          await ctx.db.pool.query("select public.expire_due_trials()");
+          const sub = await subOf(ctx, s.sub);
+          expect(sub.status, `after ${days} days`).toBe("active");
+          expect(new Date(sub.current_period_ends_at).getTime()).toBe(new Date(before.current_period_ends_at).getTime());
+          expect(new Date(sub.next_billing_at).getTime()).toBe(new Date(before.next_billing_at).getTime());
+          expect((await one(ctx, "select status from public.business_registrations where id = $1", [s.reg])).status).toBe("approved");
+          expect(await count(ctx, "billing_transactions")).toBe(0);
+          expect((await byId(ctx, s.attemptId)).status).toBe("uncertain");
+          // the charge stays blocked, whatever the age: not a candidate, and a claim is refused
+          expect((await ctx.store.listCandidates(10)).map((c) => c.subscriptionId)).not.toContain(s.sub);
+          const second = await ctx.store.claim({ subscriptionId: s.sub, runId: cryptoRandomUuid(), environment: "test", cycleIndex: 1, kind: "renewal", amountAgorot: 3900, ...dueWindow(0), periodEnd: FAR(), mode: "capture", afterCustomerConfirmation: false });
+          expect(second.attemptId).toBeNull();
+        }
+        expect(await count(ctx, "billing_charge_attempts", "subscription_id = $1 and cycle_index = 1", [s.sub])).toBe(1);
+      });
+    });
+
+    it("scenario J: escalation after the configured hours is recorded once and releases nothing: no new attempt, no status change, the block stays", async () => {
+      await withDb(async (ctx) => {
+        const s = await makeUncertain(ctx);
+        expect(await ctx.store.escalateUncertainAttempts()).toBe(0); // too young
+        await ctx.db.pool.query("update public.billing_charge_attempts set claimed_at = now() - interval '73 hours' where id = $1", [s.attemptId]);
+        expect(await ctx.store.escalateUncertainAttempts()).toBe(1);
+        expect(await ctx.store.escalateUncertainAttempts()).toBe(0);
+        const attempt = await byId(ctx, s.attemptId);
+        expect(attempt.status).toBe("uncertain");
+        expect(attempt.escalated_at).not.toBeNull();
+        expect(await count(ctx, "billing_charge_attempts", "subscription_id = $1 and cycle_index = 1", [s.sub])).toBe(1);
+        expect((await subOf(ctx, s.sub)).status).toBe("active");
+        const open = await ctx.store.listOpenAttempts();
+        expect(open.map((a) => a.attemptId)).toEqual([s.attemptId]);
+        expect(open[0].escalatedAt).not.toBeNull();
+      });
+    });
+
+    it("recording the payment needs a documented person: no resolver, a short note, or no proof is refused and changes nothing", async () => {
+      await withDb(async (ctx) => {
+        const s = await makeUncertain(ctx);
+        const before = await subOf(ctx, s.sub);
+        const request = await paidRequest(ctx, s.attemptId, "PAY-9");
+        await expect(ctx.store.applyOutcome(request)).rejects.toThrow(/who resolved it/);
+        await expect(ctx.store.applyOutcome({ ...request, resolvedBy: s.user, resolutionNote: "קצר" })).rejects.toThrow(/who resolved it/);
+        // documented, but no proof (no reconciliation found it and no manual evidence)
+        await expect(ctx.store.applyOutcome({ ...request, resolvedBy: s.user, resolutionNote: "בדקתי בעיון ויש תשלום", manualEvidence: false })).rejects.toThrow(/proof is required/);
+        // manual evidence, but the note is short or does not name the payment
+        await expect(ctx.store.applyOutcome({ ...request, resolvedBy: s.user, resolutionNote: "בדקתי ב-SUMIT, PAY-9", manualEvidence: true })).rejects.toThrow(/at least 30 characters/);
+        await expect(ctx.store.applyOutcome({ ...request, resolvedBy: s.user, resolutionNote: "בדקתי ב-SUMIT ויש תשלום תואם לסכום ולתאריך", manualEvidence: true })).rejects.toThrow(/at least 30 characters/);
+        expect((await byId(ctx, s.attemptId)).status).toBe("uncertain");
+        expect(await count(ctx, "billing_transactions")).toBe(0);
+        const after = await subOf(ctx, s.sub);
+        expect(new Date(after.current_period_ends_at).getTime()).toBe(new Date(before.current_period_ends_at).getTime());
+      });
+    });
+
+    it("a reconciliation that found a DIFFERENT payment is not proof of this one; manual proof that names the payment is", async () => {
+      await withDb(async (ctx) => {
+        const s = await makeUncertain(ctx);
+        await ctx.store.recordReconciliation({ attemptId: s.attemptId, result: "payment-found", paymentId: "PAY-A", note: "found" });
+        const wrong = await paidRequest(ctx, s.attemptId, "PAY-B");
+        await expect(ctx.store.applyOutcome({ ...wrong, resolvedBy: s.user, resolutionNote: "הכרעה של אדם עם הערה ארוכה מספיק", manualEvidence: false })).rejects.toThrow(/proof is required/);
+
+        const note = "בדקתי ב-SUMIT: התשלום PAY-B קיים, בסכום הנכון";
+        await ctx.store.applyOutcome({ ...wrong, resolvedBy: s.user, resolutionNote: note, manualEvidence: true });
+        const attempt = await byId(ctx, s.attemptId);
+        expect(attempt).toMatchObject({ status: "succeeded", provider_payment_id: "PAY-B", resolved_by: s.user, resolution_evidence: "manual", resolution_note: note });
+        expect((await subOf(ctx, s.sub)).status).toBe("active");
+        expect(await count(ctx, "billing_transactions", "provider_payment_id = 'PAY-B' and attempt_id = $1", [s.attemptId])).toBe(1);
+      });
+    });
+
+    it("an uncertain attempt can never be turned into 'failed' (a rejection needs the provider's answer, not a guess) nor resolved by finish_charge_attempt", async () => {
+      await withDb(async (ctx) => {
+        const s = await makeUncertain(ctx);
+        await expect(ctx.store.applyOutcome({ ...rejectedRequest(s.attemptId), resolvedBy: s.user, resolutionNote: "אני חושבת שלא חויב בכלל" })).rejects.toThrow(/invalid transition/);
+        await expect(ctx.db.pool.query("select * from public.finish_charge_attempt($1, 'succeeded', 'PAY-1', null, null, null)", [s.attemptId])).rejects.toThrow(/invalid transition/);
+        await expect(ctx.db.pool.query("select * from public.finish_charge_attempt($1, 'failed', null, null, null, 'x')", [s.attemptId])).rejects.toThrow(/invalid transition/);
+        expect((await byId(ctx, s.attemptId)).status).toBe("uncertain");
+      });
+    });
+
+    it("the only way to say 'nothing was charged' is the documented release, and it is not a retry", async () => {
+      await withDb(async (ctx) => {
+        const s = await makeUncertain(ctx);
+        await expect(ctx.store.abandonAttempt({ attemptId: s.attemptId, resolvedBy: s.user, note: "קצר" })).rejects.toThrow(/note/);
+        await ctx.store.abandonAttempt({ attemptId: s.attemptId, resolvedBy: s.user, note: "בדקתי ב-SUMIT: אין תשלום עבור הלקוח" });
+        expect(await byId(ctx, s.attemptId)).toMatchObject({ status: "abandoned", resolved_by: s.user });
+        expect(await count(ctx, "billing_transactions")).toBe(0);
+        expect((await subOf(ctx, s.sub)).status).toBe("active");
+      });
+    });
+
+    it("get_charge_attempt returns the attempt with the state of its subscription, and nothing for an unknown id", async () => {
+      await withDb(async (ctx) => {
+        const s = await makeUncertain(ctx);
+        const detail = await ctx.store.getAttempt(s.attemptId);
+        expect(detail).toMatchObject({ attemptId: s.attemptId, status: "uncertain", mode: "capture", kind: "renewal", cycleIndex: 1, subscriptionStatus: "active", amountAgorot: 3900 });
+        expect(detail?.requestSentAt).not.toBeNull();
+        expect(await ctx.store.getAttempt(cryptoRandomUuid())).toBeNull();
+      });
+    });
+  });
+
   describe("the sweep", () => {
     it("sweepAndEscalate: a stale claim becomes uncertain, and the same call escalates old uncertain attempts", async () => {
       await withDb(async (ctx) => {
         const s = await seed(ctx.db.pool);
-        const claim = await ctx.store.claim({ subscriptionId: s.sub, runId: cryptoRandomUuid(), environment: "test", cycleIndex: 0, kind: "charge", amountAgorot: 3900, dueAt: new Date(Date.now() - 86_400_000), periodStart: new Date(Date.now() - 86_400_000), periodEnd: new Date(Date.now() + 29 * 86_400_000), mode: "capture", afterCustomerConfirmation: false });
+        const claim = await ctx.store.claim({ subscriptionId: s.sub, runId: cryptoRandomUuid(), environment: "test", cycleIndex: 0, kind: "charge", amountAgorot: 3900, ...dueWindow(), periodEnd: new Date(Date.now() + 29 * 86_400_000), mode: "capture", afterCustomerConfirmation: false });
         await ctx.db.pool.query("update public.billing_charge_attempts set claimed_at = now() - interval '5 days' where id = $1", [claim.attemptId]);
         expect(await sweepAndEscalate(ctx.store, 30)).toEqual({ staleClaims: 1, escalated: 1 });
         expect(await sweepAndEscalate(ctx.store, 30)).toEqual({ staleClaims: 0, escalated: 0 });

@@ -90,8 +90,14 @@ function fakeStore(opts: { settings?: BillingSettings; candidates?: ChargeCandid
     async listOpenAttempts() {
       return [];
     },
+    async getAttempt() {
+      return null;
+    },
     async recordReconciliation() {
       log.push("recordReconciliation");
+    },
+    async abandonAttempt() {
+      log.push("abandonAttempt");
     },
   };
   return { store, log, applied, claims, attention };

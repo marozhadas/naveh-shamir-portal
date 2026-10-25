@@ -1,4 +1,5 @@
-import type { ApplyOutcomeRequest, AttentionEventRequest, BillingSettings, ChargeCandidate, ClaimRequest, ClaimResult, OpenAttempt, ProviderAnswerRecord, ReconciliationRecord, SentAttempt } from "./billing-store";
+import type { ApplyOutcomeRequest, AttemptDetail, AttemptRecord, AttemptStatus, AttentionEventRequest, BillingSettings, ChargeCandidate, ClaimRequest, ClaimResult, OpenAttempt, ProviderAnswerRecord, ReconciliationRecord, SentAttempt } from "./billing-store";
+import type { SubscriptionStatus } from "@/types/subscription";
 
 /**
  * The translation between the billing store's types and the SQL functions of the 2C-2 / 2C-3 migrations (named arguments, snake_case
@@ -58,13 +59,22 @@ export function mapSentAttempt(row: Row | undefined): SentAttempt {
   return { providerCustomerId: String(row.out_customer_id), correlationRef: String(row.out_correlation_ref), requestSentAt: toDate(row.out_request_sent_at) };
 }
 
-export function mapOpenAttempt(row: Row): OpenAttempt {
+const ATTEMPT_STATUSES: AttemptStatus[] = ["claimed", "succeeded", "failed", "uncertain", "abandoned", "authorised"];
+
+export function mapAttemptRecord(row: Row): AttemptRecord {
+  const status = ATTEMPT_STATUSES.find((candidate) => candidate === row.status);
+  if (!status) throw new Error("the database returned an unknown attempt status");
   return {
     attemptId: String(row.id),
     subscriptionId: String(row.subscription_id),
     registrationId: String(row.business_registration_id),
-    status: row.status === "claimed" ? "claimed" : "uncertain",
+    status,
     mode: row.mode === "authorise-only" ? "authorise-only" : "capture",
+    kind: row.kind === "renewal" ? "renewal" : "charge",
+    cycleIndex: Number(row.cycle_index),
+    dueAt: toDate(row.due_at),
+    periodStart: toDate(row.period_start),
+    periodEnd: toDate(row.period_end),
     amountAgorot: Number(row.amount_agorot),
     claimedAt: toDate(row.claimed_at),
     requestSentAt: date(row.request_sent_at),
@@ -74,9 +84,31 @@ export function mapOpenAttempt(row: Row): OpenAttempt {
     providerValid: row.provider_valid === null || row.provider_valid === undefined ? null : row.provider_valid === true,
     providerAmountAgorot: num(row.provider_amount_agorot),
     correlationRef: text(row.correlation_ref),
+    providerDocumentId: text(row.provider_document_id),
     escalatedAt: date(row.escalated_at),
     reconciledAt: date(row.reconciled_at),
     reconciliationResult: text(row.reconciliation_result),
+    reconciliationPaymentId: text(row.reconciliation_payment_id),
+    reconciliationNote: text(row.reconciliation_note),
+    resolvedBy: text(row.resolved_by),
+    resolutionNote: text(row.resolution_note),
+    resolutionEvidence: text(row.resolution_evidence),
+  };
+}
+
+export function mapOpenAttempt(row: Row): OpenAttempt {
+  const record = mapAttemptRecord(row);
+  if (record.status !== "claimed" && record.status !== "uncertain") throw new Error("not an open attempt");
+  return { ...record, status: record.status };
+}
+
+export function mapAttemptDetail(row: Row): AttemptDetail {
+  return {
+    ...mapAttemptRecord(row),
+    businessName: text(row.business_name),
+    subscriptionStatus: String(row.subscription_status) as SubscriptionStatus,
+    subscriptionPaymentFailedAt: date(row.subscription_payment_failed_at),
+    subscriptionGracePeriodEndsAt: date(row.subscription_grace_period_ends_at),
   };
 }
 
@@ -118,7 +150,12 @@ export const applyOutcomeArgs = (r: ApplyOutcomeRequest): Record<string, unknown
   p_business_event: r.businessEvent,
   p_activate_plan: r.activatePlan,
   p_attention: r.attention,
+  p_resolved_by: r.resolvedBy ?? null,
+  p_resolution_note: r.resolutionNote ?? null,
+  p_manual_evidence: r.manualEvidence ?? false,
 });
+
+export const abandonArgs = (r: { attemptId: string; resolvedBy: string; note: string }): Record<string, unknown> => ({ p_attempt_id: r.attemptId, p_resolved_by: r.resolvedBy, p_note: r.note });
 
 export const attentionEventArgs = (r: AttentionEventRequest): Record<string, unknown> => ({
   p_provider_event_id: r.providerEventId,
@@ -148,4 +185,6 @@ export const FUNCTIONS = {
   escalateUncertainAttempts: "escalate_uncertain_attempts",
   listOpenAttempts: "list_open_attempts",
   recordReconciliation: "record_reconciliation",
+  getAttempt: "get_charge_attempt",
+  abandonAttempt: "abandon_charge_attempt",
 } as const;

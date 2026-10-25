@@ -60,12 +60,12 @@ describe("the charge runner is the ONLY code that can send a charge, once, after
     }
   });
 
-  it("nothing is wired to the runner yet: no page, action, route or other module imports lib/billing or domain/billing", () => {
+  it("the runner is wired only to the disabled endpoint route, the admin screen helpers and the admin actions (see billing-endpoint.guard.test.ts)", () => {
     const importers = walk(SRC)
       .filter((file) => !/[\\/](lib|domain)[\\/]billing[\\/]/.test(file))
       .filter((file) => /from "@\/(lib|domain)\/billing\//.test(read(file)))
       .map((file) => path.relative(SRC, file).replace(/\\/g, "/"));
-    expect(importers).toEqual([]);
+    expect(importers.sort()).toEqual(["app/admin/(protected)/billing/actions.ts", "app/api/billing/run/route.ts", "lib/admin/billing-attention-data.ts", "lib/admin/billing-attention-view.ts"]);
   });
 
   it("the production store is server-only and the only module that uses the database client", () => {

@@ -1,7 +1,7 @@
 import "server-only";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin-client";
 import type { BillingStore } from "./billing-store";
-import { FUNCTIONS, SETTINGS_OFF, applyOutcomeArgs, attentionEventArgs, claimArgs, mapCandidate, mapClaimResult, mapOpenAttempt, mapSentAttempt, mapSettings, providerAnswerArgs, reconciliationArgs } from "./billing-rows";
+import { FUNCTIONS, SETTINGS_OFF, abandonArgs, applyOutcomeArgs, attentionEventArgs, claimArgs, mapCandidate, mapAttemptDetail, mapClaimResult, mapOpenAttempt, mapSentAttempt, mapSettings, providerAnswerArgs, reconciliationArgs } from "./billing-rows";
 
 /**
  * The production BillingStore: the SQL functions of the 2C-2 / 2C-3 migrations through the service-role client. Thin on purpose - all
@@ -63,8 +63,15 @@ export function createSupabaseBillingStore(client: BillingRpcClient = createAdmi
     async listOpenAttempts() {
       return (await call(FUNCTIONS.listOpenAttempts)).map(mapOpenAttempt);
     },
+    async getAttempt(attemptId) {
+      const row = (await call(FUNCTIONS.getAttempt, { p_attempt_id: attemptId }))[0];
+      return row ? mapAttemptDetail(row) : null;
+    },
     async recordReconciliation(record) {
       await call(FUNCTIONS.recordReconciliation, reconciliationArgs(record));
+    },
+    async abandonAttempt(request) {
+      await call(FUNCTIONS.abandonAttempt, abandonArgs(request));
     },
   };
 }

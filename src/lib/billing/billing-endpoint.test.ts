@@ -1,0 +1,158 @@
+import { describe, expect, it } from "vitest";
+import type { PaymentProvider } from "@/domain/payments/payment-provider";
+import type { BillingSettings, BillingStore } from "./billing-store";
+import { handleBillingRun, isRunnerEnabled, MIN_SECRET_LENGTH, type EndpointDeps } from "./billing-endpoint";
+
+/** The disabled scheduler endpoint: nothing is read, constructed or charged before the request is authorised. */
+
+const SECRET = "s".repeat(MIN_SECRET_LENGTH + 8);
+const NOW = new Date("2026-11-24T10:35:00.000Z");
+const settings = (automaticBillingEnabled: boolean): BillingSettings => ({ automaticBillingEnabled, pilotOnly: true, customerFailureNoticesReady: false, maxChargesPerRun: 10, maxAmountAgorot: 200_000 });
+
+function makeDeps(opts: { env?: EndpointDeps["env"]; provider?: PaymentProvider | null; providerThrows?: boolean; dbOn?: boolean; storeFails?: boolean } = {}) {
+  const log: string[] = [];
+  const store: BillingStore = {
+    async getSettings() {
+      log.push("getSettings");
+      if (opts.storeFails) throw new Error("db down");
+      return settings(opts.dbOn ?? false);
+    },
+    async listCandidates() {
+      log.push("listCandidates");
+      return [];
+    },
+    async claim() {
+      log.push("claim");
+      return { attemptId: null, refusedReason: "x" };
+    },
+    async markRequestSent() {
+      throw new Error("not expected");
+    },
+    async recordProviderAnswer() {
+      throw new Error("not expected");
+    },
+    async applyOutcome() {
+      throw new Error("not expected");
+    },
+    async recordAttentionEvent() {},
+    async sweepStaleClaims() {
+      log.push("sweepStaleClaims");
+      return 0;
+    },
+    async escalateUncertainAttempts() {
+      log.push("escalateUncertainAttempts");
+      return 0;
+    },
+    async listOpenAttempts() {
+      log.push("listOpenAttempts");
+      return [];
+    },
+    async getAttempt() {
+      return null;
+    },
+    async recordReconciliation() {},
+    async abandonAttempt() {},
+  };
+  const provider = (opts.provider === undefined ? ({ id: "sumit", dryRun: true } as unknown as PaymentProvider) : opts.provider) as PaymentProvider | null;
+  const deps: EndpointDeps = {
+    env: opts.env ?? { BILLING_RUNNER_ENABLED: "true", BILLING_RUNNER_SECRET: SECRET },
+    getStore: () => {
+      log.push("getStore");
+      return store;
+    },
+    getProvider: () => {
+      log.push("getProvider");
+      if (opts.providerThrows) throw new Error("not configured");
+      return provider;
+    },
+    getEnvironment: () => "test",
+    now: () => NOW,
+    newRunId: () => "run-1",
+  };
+  return { deps, log };
+}
+
+const post = (secret?: string, method = "POST") => new Request("https://example.test/api/billing/run", { method, headers: secret === undefined ? {} : { authorization: `Bearer ${secret}` } });
+
+describe("isRunnerEnabled", () => {
+  it("is on only for the exact string true with a long enough secret", () => {
+    expect(isRunnerEnabled({ BILLING_RUNNER_ENABLED: "true", BILLING_RUNNER_SECRET: SECRET })).toBe(true);
+    expect(isRunnerEnabled({})).toBe(false);
+    expect(isRunnerEnabled({ BILLING_RUNNER_ENABLED: "TRUE", BILLING_RUNNER_SECRET: SECRET })).toBe(false);
+    expect(isRunnerEnabled({ BILLING_RUNNER_ENABLED: "1", BILLING_RUNNER_SECRET: SECRET })).toBe(false);
+    expect(isRunnerEnabled({ BILLING_RUNNER_ENABLED: "true", BILLING_RUNNER_SECRET: "short" })).toBe(false);
+    expect(isRunnerEnabled({ BILLING_RUNNER_ENABLED: "true" })).toBe(false);
+  });
+});
+
+describe("handleBillingRun - authorisation comes first and every refusal looks like a missing route", () => {
+  const refusals: [string, () => { deps: EndpointDeps; log: string[] }, Request][] = [
+    ["GET", () => makeDeps(), post(SECRET, "GET")],
+    ["disabled (switch unset)", () => makeDeps({ env: { BILLING_RUNNER_SECRET: SECRET } }), post(SECRET)],
+    ["disabled (switch TRUE)", () => makeDeps({ env: { BILLING_RUNNER_ENABLED: "TRUE", BILLING_RUNNER_SECRET: SECRET } }), post(SECRET)],
+    ["no secret configured", () => makeDeps({ env: { BILLING_RUNNER_ENABLED: "true" } }), post(SECRET)],
+    ["short secret", () => makeDeps({ env: { BILLING_RUNNER_ENABLED: "true", BILLING_RUNNER_SECRET: "short" } }), post("short")],
+    ["no header", () => makeDeps(), post()],
+    ["wrong secret", () => makeDeps(), post("w".repeat(SECRET.length))],
+    ["wrong length secret", () => makeDeps(), post("w")],
+    ["not a bearer header", () => makeDeps(), new Request("https://example.test/api/billing/run", { method: "POST", headers: { authorization: SECRET } })],
+  ];
+  for (const [name, build, request] of refusals) {
+    it(`${name}: 404, empty body, and no store or provider is constructed`, async () => {
+      const { deps, log } = build();
+      const response = await handleBillingRun(request, deps);
+      expect(response.status).toBe(404);
+      expect(await response.text()).toBe("");
+      expect(log).toEqual([]);
+    });
+  }
+});
+
+describe("handleBillingRun - an authorised call", () => {
+  it("answers 503 and charges nothing when the provider is not configured (null or thrown)", async () => {
+    for (const opts of [{ provider: null }, { providerThrows: true }]) {
+      const { deps, log } = makeDeps(opts);
+      const response = await handleBillingRun(post(SECRET), deps);
+      expect(response.status).toBe(503);
+      expect(await response.json()).toEqual({ ok: false, reason: "provider-not-configured" });
+      expect(log).not.toContain("getStore");
+    }
+  });
+
+  it("with the database switch off the run does nothing: bookkeeping and reconciliation only, no claim", async () => {
+    const { deps, log } = makeDeps({ dbOn: false });
+    const response = await handleBillingRun(post(SECRET), deps);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    const body = await response.json();
+    expect(body.ok).toBe(true);
+    expect(log).not.toContain("claim");
+    expect(log).not.toContain("listCandidates");
+  });
+
+  it("runs bookkeeping first, then reconciliation, then the due charges", async () => {
+    const { deps, log } = makeDeps({ dbOn: true });
+    const response = await handleBillingRun(post(SECRET), deps);
+    expect(response.status).toBe(200);
+    const at = (name: string) => log.indexOf(name);
+    expect(at("sweepStaleClaims")).toBeGreaterThan(-1);
+    expect(at("sweepStaleClaims")).toBeLessThan(at("listOpenAttempts"));
+    expect(at("listOpenAttempts")).toBeLessThan(at("listCandidates"));
+  });
+
+  it("returns only counts: no secret, id or customer data in the body", async () => {
+    const { deps } = makeDeps({ dbOn: true });
+    const text = await (await handleBillingRun(post(SECRET), deps)).text();
+    expect(text).not.toContain(SECRET);
+    expect(text).not.toMatch(/Bearer|apikey|customer/i);
+  });
+
+  it("a failure inside the run answers 500 with a reason only, and leaks no message", async () => {
+    const { deps } = makeDeps({ storeFails: true });
+    const response = await handleBillingRun(post(SECRET), deps);
+    expect(response.status).toBe(500);
+    const text = await response.text();
+    expect(JSON.parse(text)).toEqual({ ok: false, reason: "run-failed" });
+    expect(text).not.toContain("db down");
+  });
+});

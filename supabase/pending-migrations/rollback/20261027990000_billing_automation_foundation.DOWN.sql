@@ -40,7 +40,8 @@ $function$;
 drop trigger if exists billing_transactions_no_dry_run on public.billing_transactions;
 drop function if exists public.billing_transactions_no_dry_run();
 
-drop function if exists public.apply_charge_outcome(uuid, text, text, text, text, text, text, jsonb, jsonb, text, boolean, text);
+drop function if exists public.apply_charge_outcome(uuid, text, text, text, text, text, text, jsonb, jsonb, text, boolean, text, uuid, text, boolean);
+drop function if exists public.get_charge_attempt(uuid);
 drop function if exists public.record_reconciliation(uuid, text, text, text);
 drop function if exists public.escalate_uncertain_attempts();
 drop function if exists public.list_open_attempts();

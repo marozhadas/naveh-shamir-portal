@@ -49,7 +49,7 @@ describe("the production store talks to the database with the same function and 
     await store.recordAttentionEvent({ providerEventId: "price-hold:s1:cycle-0", eventType: "price-not-defined", registrationId: "reg", subscriptionId: "s1", message: "m", summary: { a: 1 } });
     await store.recordReconciliation({ attemptId: "a1", result: "payment-found", paymentId: "PAY-1", note: "n" });
     expect(calls.map((c) => c.fn)).toEqual(["apply_charge_outcome", "record_provider_answer", "record_attention_event", "record_reconciliation"]);
-    expect(calls[0].args).toEqual({ p_attempt_id: "a1", p_outcome: "succeeded", p_provider_payment_id: "PAY-1", p_provider_document_id: "DOC-1", p_provider_document_number: null, p_provider_status: "000", p_error: null, p_patch: { status: "active" }, p_transaction: null, p_business_event: "subscription_activated", p_activate_plan: true, p_attention: null });
+    expect(calls[0].args).toEqual({ p_attempt_id: "a1", p_outcome: "succeeded", p_provider_payment_id: "PAY-1", p_provider_document_id: "DOC-1", p_provider_document_number: null, p_provider_status: "000", p_error: null, p_patch: { status: "active" }, p_transaction: null, p_business_event: "subscription_activated", p_activate_plan: true, p_attention: null, p_resolved_by: null, p_resolution_note: null, p_manual_evidence: false });
   });
 
   it("sweep sends an interval, escalation takes none, and counts come back as numbers", async () => {

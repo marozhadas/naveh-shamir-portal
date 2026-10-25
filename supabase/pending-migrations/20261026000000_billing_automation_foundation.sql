@@ -242,8 +242,9 @@ begin
 end;
 $function$;
 
--- Records what happened to an attempt. claimed -> succeeded / failed / uncertain; uncertain -> succeeded / failed only when a person
--- reconciled it. Repeating the same final result is harmless. A paid result needs the provider's payment id.
+-- Records what happened to an attempt: claimed -> succeeded / failed / uncertain. An UNCERTAIN attempt is NOT resolved here: it is
+-- resolved only by apply_charge_outcome (paid, with proof and a documented resolver) or abandon_charge_attempt (nothing was charged,
+-- documented). Repeating the same final result is harmless. A paid result needs the provider's payment id.
 create function public.finish_charge_attempt(
   p_attempt_id uuid,
   p_status text,
@@ -268,7 +269,7 @@ begin
   if v_attempt.status = p_status and (p_status <> 'succeeded' or v_attempt.provider_payment_id is not distinct from p_provider_payment_id) then
     return v_attempt; -- the same result again
   end if;
-  if not ((v_attempt.status = 'claimed') or (v_attempt.status = 'uncertain' and p_status in ('succeeded', 'failed'))) then
+  if v_attempt.status <> 'claimed' then
     raise exception 'invalid transition from % to %', v_attempt.status, p_status using errcode = 'check_violation';
   end if;
 

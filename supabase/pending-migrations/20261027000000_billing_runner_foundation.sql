@@ -46,7 +46,8 @@ alter table public.billing_charge_attempts
   add column reconciled_at timestamptz,
   add column reconciliation_result text,
   add column reconciliation_payment_id text,
-  add column reconciliation_note text;
+  add column reconciliation_note text,
+  add column resolution_evidence text;
 
 alter table public.billing_charge_attempts drop constraint billing_charge_attempts_status_check;
 alter table public.billing_charge_attempts
@@ -56,7 +57,8 @@ alter table public.billing_charge_attempts
   -- a dry run authorises real cards: not in production, whatever any code does
   add constraint billing_charge_attempts_production_capture_check check (environment <> 'production' or mode = 'capture'),
   add constraint billing_charge_attempts_reconciliation_check check (reconciliation_result is null or reconciliation_result in ('payment-found', 'payment-not-found', 'ambiguous', 'inconclusive')),
-  add constraint billing_charge_attempts_answer_check check (answered_at is null or request_sent_at is not null);
+  add constraint billing_charge_attempts_answer_check check (answered_at is null or request_sent_at is not null),
+  add constraint billing_charge_attempts_evidence_check check (resolution_evidence is null or resolution_evidence in ('reconciliation', 'manual'));
 
 -- no billing_transactions row (revenue) may belong to a dry-run attempt
 create function public.billing_transactions_no_dry_run() returns trigger
@@ -145,7 +147,10 @@ $function$;
 --   * an authorise-only attempt can only become authorised / failed / uncertain, and then ONLY the attempt row changes: no
 --     subscription change, no transaction (no revenue), no paid cycle, no event, no activation - whatever the caller passes;
 --   * a capture attempt can never become "authorised"; "succeeded" needs the provider payment id and an amount equal to the one asked;
---   * claimed -> any final status; uncertain -> succeeded / failed only (a person reconciled it); anything else is refused;
+--   * claimed -> any final status. An UNCERTAIN attempt can be resolved here ONLY as paid, and only with (a) the person who resolved it
+--     and a note, and (b) proof: the reconciliation found that very payment ("payment-found" with the same provider payment id), or the
+--     person states that they verified it in SUMIT (p_manual_evidence) and the note names the payment id. Nothing is renewed and no
+--     revenue is recorded without that. "Nothing was charged" is not resolved here but by abandon_charge_attempt;
 --   * repeating the same result changes nothing (no second transaction row, no second event);
 --   * only whitelisted subscription columns are written, and the status can only become active or grace-period.
 create function public.apply_charge_outcome(
@@ -160,7 +165,10 @@ create function public.apply_charge_outcome(
   p_transaction jsonb default null,
   p_business_event text default null,
   p_activate_plan boolean default false,
-  p_attention text default null
+  p_attention text default null,
+  p_resolved_by uuid default null,
+  p_resolution_note text default null,
+  p_manual_evidence boolean default false
 ) returns public.billing_charge_attempts
 language plpgsql
 security definer
@@ -173,6 +181,7 @@ declare
   v_key text;
   v_name text;
   v_kind text;
+  v_evidence text;
 begin
   if p_outcome is null or p_outcome not in ('succeeded', 'rejected', 'uncertain', 'authorised') then raise exception 'invalid outcome' using errcode = '22023'; end if;
   v_final := case p_outcome when 'succeeded' then 'succeeded' when 'rejected' then 'failed' when 'uncertain' then 'uncertain' else 'authorised' end;
@@ -184,7 +193,7 @@ begin
   if v_attempt.status = v_final and (v_final <> 'succeeded' or v_attempt.provider_payment_id is not distinct from p_provider_payment_id) then
     return v_attempt;
   end if;
-  if not (v_attempt.status = 'claimed' or (v_attempt.status = 'uncertain' and v_final in ('succeeded', 'failed'))) then
+  if not (v_attempt.status = 'claimed' or (v_attempt.status = 'uncertain' and v_final = 'succeeded')) then
     raise exception 'invalid transition from % to %', v_attempt.status, v_final using errcode = 'check_violation';
   end if;
 
@@ -195,6 +204,23 @@ begin
   end if;
   if v_final = 'succeeded' and (p_provider_payment_id is null or btrim(p_provider_payment_id) = '') then raise exception 'a paid result needs the provider payment id' using errcode = '22023'; end if;
 
+  -- resolving an UNCERTAIN attempt as paid: a documented person and proof
+  if v_attempt.status = 'uncertain' then
+    if p_resolved_by is null or char_length(btrim(coalesce(p_resolution_note, ''))) < 10 then
+      raise exception 'resolving an uncertain attempt needs who resolved it and a note of at least 10 characters' using errcode = '22023';
+    end if;
+    if v_attempt.reconciliation_result = 'payment-found' and v_attempt.reconciliation_payment_id is not distinct from p_provider_payment_id then
+      v_evidence := 'reconciliation';
+    elsif p_manual_evidence then
+      if char_length(btrim(p_resolution_note)) < 30 or position(p_provider_payment_id in p_resolution_note) = 0 then
+        raise exception 'manual proof needs a note of at least 30 characters that names the provider payment id' using errcode = '22023';
+      end if;
+      v_evidence := 'manual';
+    else
+      raise exception 'proof is required: reconcile the attempt first (the payment must be found in the provider), or state that you verified it in SUMIT and name the payment in the note' using errcode = 'check_violation';
+    end if;
+  end if;
+
   -- the attempt
   update public.billing_charge_attempts
      set status = v_final,
@@ -202,7 +228,10 @@ begin
          provider_payment_id = coalesce(p_provider_payment_id, provider_payment_id),
          provider_document_id = coalesce(p_provider_document_id, provider_document_id),
          provider_status = left(coalesce(p_provider_status, provider_status), 120),
-         error = left(coalesce(p_error, error), 300)
+         error = left(coalesce(p_error, error), 300),
+         resolved_by = coalesce(p_resolved_by, resolved_by),
+         resolution_note = coalesce(left(btrim(p_resolution_note), 500), resolution_note),
+         resolution_evidence = coalesce(v_evidence, resolution_evidence)
    where id = p_attempt_id
    returning * into v_attempt;
 
@@ -332,6 +361,20 @@ begin
   values ('sumit', left(p_provider_event_id, 200), left(p_event_type, 80), p_registration_id, p_subscription_id, 'failed', left(coalesce(p_message, p_event_type), 300), coalesce(p_summary, '{}'::jsonb))
   on conflict (provider, provider_event_id) do nothing;
 end;
+$function$;
+
+-- One attempt with the state of its subscription (what a person needs to resolve it).
+create function public.get_charge_attempt(p_attempt_id uuid)
+returns jsonb
+language sql
+security definer
+set search_path to 'public'
+as $function$
+  select to_jsonb(a) || jsonb_build_object('subscription_status', s.status, 'subscription_payment_failed_at', s.payment_failed_at, 'subscription_grace_period_ends_at', s.grace_period_ends_at, 'business_name', r.business_name)
+    from public.billing_charge_attempts a
+    join public.business_subscriptions s on s.id = a.subscription_id
+    join public.business_registrations r on r.id = a.business_registration_id
+   where a.id = p_attempt_id;
 $function$;
 
 -- The attempts that are still open (claimed or uncertain), with the evidence each one holds: the input of the reconciliation.
@@ -471,7 +514,8 @@ $function$;
 revoke all on function public.billing_transactions_no_dry_run() from public, anon, authenticated;
 revoke all on function public.mark_request_sent(uuid) from public, anon, authenticated;
 revoke all on function public.record_provider_answer(uuid, text, text, text, boolean, integer) from public, anon, authenticated;
-revoke all on function public.apply_charge_outcome(uuid, text, text, text, text, text, text, jsonb, jsonb, text, boolean, text) from public, anon, authenticated;
+revoke all on function public.apply_charge_outcome(uuid, text, text, text, text, text, text, jsonb, jsonb, text, boolean, text, uuid, text, boolean) from public, anon, authenticated;
+revoke all on function public.get_charge_attempt(uuid) from public, anon, authenticated;
 revoke all on function public.list_charge_candidates(integer) from public, anon, authenticated;
 revoke all on function public.escalate_uncertain_attempts() from public, anon, authenticated;
 revoke all on function public.record_attention_event(text, text, uuid, uuid, text, jsonb) from public, anon, authenticated;
@@ -479,7 +523,8 @@ revoke all on function public.list_open_attempts() from public, anon, authentica
 revoke all on function public.record_reconciliation(uuid, text, text, text) from public, anon, authenticated;
 grant execute on function public.mark_request_sent(uuid) to service_role;
 grant execute on function public.record_provider_answer(uuid, text, text, text, boolean, integer) to service_role;
-grant execute on function public.apply_charge_outcome(uuid, text, text, text, text, text, text, jsonb, jsonb, text, boolean, text) to service_role;
+grant execute on function public.apply_charge_outcome(uuid, text, text, text, text, text, text, jsonb, jsonb, text, boolean, text, uuid, text, boolean) to service_role;
+grant execute on function public.get_charge_attempt(uuid) to service_role;
 grant execute on function public.list_charge_candidates(integer) to service_role;
 grant execute on function public.escalate_uncertain_attempts() to service_role;
 grant execute on function public.record_attention_event(text, text, uuid, uuid, text, jsonb) to service_role;

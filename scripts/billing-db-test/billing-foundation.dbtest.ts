@@ -85,6 +85,17 @@ describe.skipIf(!enabled)("billing foundation (isolated Postgres)", () => {
       expect((await db.pool.query("select count(*)::int as n from public.billing_charge_attempts where subscription_id = $1", [s.sub])).rows[0].n).toBe(0);
     });
 
+    it("a due date that differs from the start of its period by ONE MILLISECOND is refused (the cause of the one flaky run: two separate clock reads in a test)", async () => {
+      await turnOn();
+      const s = await seed(db.pool);
+      const at = Date.now() - 86_400_000;
+      const exact = await claim(db.pool, s.sub, { due: new Date(at).toISOString(), start: new Date(at).toISOString() });
+      expect(exact.refused_reason).toBeNull();
+      const other = await seed(db.pool);
+      const off = await claim(db.pool, other.sub, { due: new Date(at).toISOString(), start: new Date(at + 1).toISOString() });
+      expect(off).toEqual({ attempt_id: null, refused_reason: "invalid-period" });
+    });
+
     it("refuses a charge that is not due yet, a scheduled cancel, and a launch period that starts after the launch year", async () => {
       await turnOn();
       const early = await seed(db.pool, { endsInDays: 5 });

@@ -1,6 +1,6 @@
 import type { Pool } from "pg";
 import type { BillingStore } from "@/lib/billing/billing-store";
-import { FUNCTIONS, SETTINGS_OFF, applyOutcomeArgs, attentionEventArgs, claimArgs, mapCandidate, mapClaimResult, mapOpenAttempt, mapSentAttempt, mapSettings, providerAnswerArgs, reconciliationArgs } from "@/lib/billing/billing-rows";
+import { FUNCTIONS, SETTINGS_OFF, abandonArgs, applyOutcomeArgs, attentionEventArgs, claimArgs, mapCandidate, mapAttemptDetail, mapClaimResult, mapOpenAttempt, mapSentAttempt, mapSettings, providerAnswerArgs, reconciliationArgs } from "@/lib/billing/billing-rows";
 
 /** The BillingStore over a direct connection to the LOCAL test database: the same SQL functions, the same argument names as production. */
 export function createPgBillingStore(pool: Pool): BillingStore {
@@ -47,8 +47,16 @@ export function createPgBillingStore(pool: Pool): BillingStore {
     async listOpenAttempts() {
       return (await call(FUNCTIONS.listOpenAttempts)).map(mapOpenAttempt);
     },
+    async getAttempt(attemptId) {
+      const row = (await call(FUNCTIONS.getAttempt, { p_attempt_id: attemptId }))[0];
+      const detail = row ? (row.get_charge_attempt as Row | null) : null;
+      return detail ? mapAttemptDetail(detail) : null;
+    },
     async recordReconciliation(record) {
       await call(FUNCTIONS.recordReconciliation, reconciliationArgs(record));
+    },
+    async abandonAttempt(request) {
+      await call(FUNCTIONS.abandonAttempt, abandonArgs(request));
     },
   };
 }

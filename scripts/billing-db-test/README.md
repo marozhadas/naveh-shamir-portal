@@ -33,3 +33,8 @@ Three files: `billing-foundation.dbtest.ts` (the 2C-2 migration), `billing-runne
 
 Without `TEST_DATABASE_URL` the suite is skipped; `npm test` never runs it (only the guard's own unit test).
 Cost: none (a local container). A hosted Supabase branch would cost 0.01344 USD per hour and is NOT needed.
+
+## Failure logs (to diagnose flaky runs)
+Every run writes a JSON report, and every failed test and every retry or failure of `CREATE DATABASE` is appended as one JSON line to `scripts/billing-db-test/output/diagnostics.log` - together with a snapshot of the sessions connected to the local test server (database, state, wait event, the first 120 characters of the running statement; never a connection string). The `output/` folder is git-ignored and local only. If a run is flaky, read `diagnostics.log` first: `create-database-retry` entries mean another session still held `template1`; `test-failed` entries carry the error and stack.
+
+The test databases are created as UTF8 explicitly (the resolution notes are Hebrew), whatever encoding the local server was initialised with.

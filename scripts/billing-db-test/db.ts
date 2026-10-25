@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { assertLocalTestDatabase, withDatabaseName } from "./guard";
+import { errorSummary, logDiagnostic, snapshotActivity } from "./diagnostics";
 
 export const ROOT = path.resolve(__dirname, "..", "..");
 export const BASELINE_SQL = path.join(__dirname, "baseline.sql");
@@ -23,10 +24,17 @@ export async function createIsolatedDatabase(adminUrl: string | undefined): Prom
   // CREATE DATABASE copies template1 and fails with 55006 while another session (for example the previous test database being dropped) still holds it: wait and try again
   for (let attempt = 1; ; attempt += 1) {
     try {
-      await admin.query(`create database ${name}`);
+      // UTF8 explicitly: the notes of a resolution are Hebrew, whatever default encoding the local server was initialised with
+      await admin.query(`create database ${name} template template0 encoding 'UTF8' lc_collate 'C' lc_ctype 'C'`);
+      if (attempt > 1) logDiagnostic("create-database-recovered", { database: name, attempts: attempt });
       break;
     } catch (error) {
-      if ((error as { code?: string }).code !== "55006" || attempt >= 20) throw error;
+      const retryable = (error as { code?: string }).code === "55006" && attempt < 20;
+      logDiagnostic(retryable ? "create-database-retry" : "create-database-failed", { database: name, attempt, ...errorSummary(error), activity: await snapshotActivity(admin) });
+      if (!retryable) {
+        await admin.end().catch(() => undefined);
+        throw error;
+      }
       await new Promise((resolve) => setTimeout(resolve, 150));
     }
   }
@@ -40,6 +48,9 @@ export async function createIsolatedDatabase(adminUrl: string | undefined): Prom
     await setup.query(read(BASELINE_SQL));
     await setup.query(read(FOUNDATION_SQL));
     await setup.query(read(RUNNER_SQL));
+  } catch (error) {
+    logDiagnostic("migration-setup-failed", { database: name, ...errorSummary(error) });
+    throw error;
   } finally {
     await setup.end();
   }
@@ -118,6 +129,16 @@ export async function claim(db: Queryable, sub: string, o: ClaimOptions = {}): P
     o.confirm ?? false,
   ]);
   return result.rows[0] as { attempt_id: string | null; refused_reason: string | null };
+}
+
+/**
+ * The due date and the period start of a claim. They must be the SAME instant (the database refuses a claim whose due date differs from the
+ * start of its period): computing them with two separate `new Date(Date.now() - ...)` calls differs by a millisecond every now and then,
+ * which made a test refuse its own claim at random. Always take both from here.
+ */
+export function dueWindow(msAgo = 86_400_000): { dueAt: Date; periodStart: Date } {
+  const at = new Date(Date.now() - msAgo);
+  return { dueAt: at, periodStart: at };
 }
 
 export function cryptoRandomUuid(): string {
