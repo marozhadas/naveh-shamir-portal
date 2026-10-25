@@ -136,6 +136,8 @@ A new test registration (Plus, monthly, saved SUMIT test card ending 0772, Engli
 - no `billing_transactions`, no `billing_events`; the card row unchanged (one SUMIT row, no token, `updated_at` from the card step);
 - the business is public (its profile page and list entry exist) - as expected after an approval.
 
+**Then rejected through the Preview UI (same day) - the full path is complete:** status `rejected`; the subscription `canceled` (`canceled_at` set, `next_billing_at` cleared, no provider id, no payment fields, original trial dates kept); exactly ONE `subscription_canceled` event (`provider: sumit`, `charged: false`, `initiatedBy: admin-rejection`) and one `business-rejected` audit entry (`sumitTrialCanceled: true`, `charged: false`) written by the real action with the admin id; still no `billing_transactions` / `billing_events`; the card row unchanged; the profile page, its old slug, the list and the sitemap all show the business as not public. (Not deleted or cleaned up.)
+
 What this proves: `activateSumitTrialOnApproval` and the approval action work against the real database for one Plus monthly launch_standard business. What it does NOT cover: a second / simultaneous click (unit tests only, by decision), Premium, the yearly track, the Pilot offer, the failure paths, the pages of the owner, and anything about charging or billing automation (not connected).
 
 ## How the organization is attested (without printing secrets)
