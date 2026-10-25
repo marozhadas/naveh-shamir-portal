@@ -126,6 +126,18 @@ One SUMIT test business, Preview deployment `780a2d2`, read-only verification of
 
 **The older test business (card-less trial):** hidden and its trial ended with ONE guarded SQL block (2026-10-25, owner-approved in chat; the admin UI could not be driven from here): every identity and safety condition was checked first (registration id, slug, name, creation time, owner with no other registrations, a single subscription with no provider and no payment data, no card, no transactions, no billing events, no reviews, only the trial_started event). Result: status rejected, subscription canceled, event + audit entries marked as manual, not public, no transactions. Not deleted.
 
+## H. Approval path end to end in Preview (2026-10-25) - PASSED
+
+A new test registration (Plus, monthly, saved SUMIT test card ending 0772, English slug set beforehand), approved with ONE click in the Preview admin, no manual database fix. Read-only verification afterwards:
+
+- registration: `approved`, `active_plan_id = plus`, `reviewed_at` set; notification resolved;
+- exactly ONE subscription: `payment_provider = sumit`, `trialing`, no provider subscription id, `plan_id = plus`, monthly, 39 NIS from `launch-2026` (launch price), `offer_code = launch_standard`, 30 trial days, `trial_started_at` = the approval time (to the millisecond), `trial_ends_at` = start + 30 days, `next_billing_at` = `trial_ends_at`, no payment fields, not canceled;
+- exactly ONE `trial_started` event (`provider: sumit`, `billingConnected: false`, `activatedByAdminApproval: true`, with the admin id) and one `business-approved` audit entry (`charged: false`, `provider: sumit`, `trialStarted: true`) written by the real action;
+- no `billing_transactions`, no `billing_events`; the card row unchanged (one SUMIT row, no token, `updated_at` from the card step);
+- the business is public (its profile page and list entry exist) - as expected after an approval.
+
+What this proves: `activateSumitTrialOnApproval` and the approval action work against the real database for one Plus monthly launch_standard business. What it does NOT cover: a second / simultaneous click (unit tests only, by decision), Premium, the yearly track, the Pilot offer, the failure paths, the pages of the owner, and anything about charging or billing automation (not connected).
+
 ## How the organization is attested (without printing secrets)
 
 1. In SUMIT, switch to the TEST business (the business selector in the sidebar; "בדיקות" is added to its name, shown in red). Open https://app.sumit.co.il/developers/keys/ **while in that business** and copy the CompanyID and the keys into `.env.local` yourself. Nothing is pasted in chat.
