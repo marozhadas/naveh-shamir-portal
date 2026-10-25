@@ -1,0 +1,33 @@
+# Isolated database tests for the billing foundation (Stage 2C-2)
+
+These tests run `supabase/pending-migrations/20261026000000_billing_automation_foundation.sql` (and the data-fix file) against a
+**throw-away database on a Postgres running on this machine**. They never touch the live Supabase project, which is shared with the live
+site. `guard.ts` refuses any host that is not `localhost` / `127.0.0.1` / `::1`.
+
+## What is tested
+- the kill switch (off by default, a missing row means off, production needs `customer_failure_notices_ready`);
+- the claim function's rules under a row lock, and real parallel runs (25 connections on one subscription, three runners over 30,
+  the run cap, re-claim races) - exactly one attempt, never two;
+- uncertain / stale claims block until a person abandons them; one paid attempt per cycle; one attempt per provider payment id;
+- permissions (`anon`, `authenticated` denied everywhere; `service_role` allowed);
+- `expire_due_trials()`: identical to the previous live function while billing is off (24-row matrix), and never leaves a SUMIT trial
+  unhandled when billing is on;
+- `launch_price_ends_at` (insert trigger, immutability, equality with the application's calendar rule) and the guarded back-fill;
+- existing inserts / columns keep working.
+
+`baseline.sql` is a subset of the live schema (read from the live database read-only) plus the Supabase role conventions.
+
+## Run it
+1. Start a local Postgres (Docker Desktop must be running):
+   ```bash
+   docker run --rm -d --name billing-test-pg -e POSTGRES_PASSWORD=postgres -p 127.0.0.1:55432:5432 postgres:17
+   ```
+2. Point the tests at it (PowerShell) and run:
+   ```powershell
+   $env:TEST_DATABASE_URL = "postgres://postgres:postgres@127.0.0.1:55432/postgres"
+   npm run billing:db-test
+   ```
+3. Stop it: `docker stop billing-test-pg` (the container and every test database vanish with it).
+
+Without `TEST_DATABASE_URL` the suite is skipped; `npm test` never runs it (only the guard's own unit test).
+Cost: none (a local container). A hosted Supabase branch would cost 0.01344 USD per hour and is NOT needed.

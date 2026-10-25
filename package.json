@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
-    "sumit:lab": "vitest run --config scripts/sumit-lab/vitest.config.ts"
+    "sumit:lab": "vitest run --config scripts/sumit-lab/vitest.config.ts",
+    "billing:db-test": "vitest run --config scripts/billing-db-test/vitest.config.ts"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.4",
@@ -23,10 +24,12 @@
   },
   "devDependencies": {
     "@types/node": "^20",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "16.2.12",
+    "pg": "^8.23.1",
     "typescript": "^5",
     "vitest": "^4.1.10"
   }

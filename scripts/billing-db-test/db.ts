@@ -1,0 +1,114 @@
+import { Client, Pool } from "pg";
+import { randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { assertLocalTestDatabase, withDatabaseName } from "./guard";
+
+export const ROOT = path.resolve(__dirname, "..", "..");
+export const BASELINE_SQL = path.join(__dirname, "baseline.sql");
+export const FOUNDATION_SQL = path.join(ROOT, "supabase", "pending-migrations", "20261026000000_billing_automation_foundation.sql");
+export const DATA_FIX_SQL = path.join(ROOT, "supabase", "pending-migrations", "20261026010000_backfill_launch_price_ends_at.MANUAL-DATA-FIX.sql");
+
+export const read = (file: string) => readFileSync(file, "utf8");
+
+export type Isolated = { url: string; name: string; pool: Pool; connect: () => Promise<Client>; drop: () => Promise<void> };
+
+/** A brand-new, throw-away database on the LOCAL server, with the baseline subset of the live schema and the 2C-2 foundation migration applied. */
+export async function createIsolatedDatabase(adminUrl: string | undefined): Promise<Isolated> {
+  const base = assertLocalTestDatabase(adminUrl);
+  const name = `billing_test_${randomBytes(5).toString("hex")}`;
+  const admin = new Client({ connectionString: base.toString() });
+  await admin.connect();
+  await admin.query(`create database ${name}`);
+  await admin.end();
+
+  const url = withDatabaseName(base, name);
+  assertLocalTestDatabase(url);
+  const setup = new Client({ connectionString: url });
+  await setup.connect();
+  try {
+    await setup.query(read(BASELINE_SQL));
+    await setup.query(read(FOUNDATION_SQL));
+  } finally {
+    await setup.end();
+  }
+
+  const pool = new Pool({ connectionString: url, max: 40 });
+  return {
+    url,
+    name,
+    pool,
+    connect: async () => {
+      const client = new Client({ connectionString: url });
+      await client.connect();
+      return client;
+    },
+    drop: async () => {
+      await pool.end();
+      const dropper = new Client({ connectionString: base.toString() });
+      await dropper.connect();
+      await dropper.query(`drop database if exists ${name} with (force)`);
+      await dropper.end();
+    },
+  };
+}
+
+export type Queryable = { query: (sql: string, params?: unknown[]) => Promise<{ rows: Record<string, unknown>[] }> };
+
+let counter = 0;
+export type SeedOptions = {
+  provider?: string | null;
+  status?: string;
+  /** days from now until the trial ends (negative = already over) */
+  endsInDays?: number;
+  card?: boolean;
+  billingTest?: boolean;
+  launch?: boolean;
+  priceIls?: number;
+  trialStartedAt?: string | null;
+  registrationStatus?: string;
+};
+
+/** One user + approved registration + (optionally) a saved SUMIT card + a subscription. */
+export async function seed(db: Queryable, o: SeedOptions = {}) {
+  const { provider = "sumit", status = "trialing", endsInDays = -1, card = true, billingTest = true, launch = true, priceIls = 39, trialStartedAt = null, registrationStatus = "approved" } = o;
+  const n = (counter += 1);
+  const user = (await db.query("insert into auth.users default values returning id")).rows[0].id as string;
+  const reg = (await db.query("insert into public.business_registrations (owner_id, slug, status, billing_test_enabled) values ($1, $2, $3, $4) returning id", [user, `biz-${Date.now()}-${n}`, registrationStatus, billingTest])).rows[0].id as string;
+  if (card) await db.query("insert into public.billing_payment_methods (business_registration_id, owner_id, provider, provider_customer_id, card_mask) values ($1, $2, 'sumit', '2503329106', 'XXXXXXXXXXXX0772')", [reg, user]);
+  const sub = (
+    await db.query(
+      `insert into public.business_subscriptions (business_registration_id, owner_id, plan_id, status, trial_started_at, trial_ends_at, billing_interval, price_amount_ils, price_version, is_launch_price, payment_provider, offer_code, trial_days)
+       values ($1, $2, 'plus', $3, coalesce($4::timestamptz, now() - interval '31 days'), now() + ($5 || ' days')::interval, 'monthly', $6, 'launch-2026', $7, $8, 'launch_standard', 30) returning id`,
+      [reg, user, status, trialStartedAt, String(endsInDays), priceIls, launch, provider],
+    )
+  ).rows[0].id as string;
+  return { user, reg, sub };
+}
+
+export type ClaimOptions = { run?: string; env?: string; cycle?: number; kind?: string; amount?: number; due?: string; start?: string; end?: string; mode?: string; confirm?: boolean };
+
+const iso = (daysFromNow: number) => new Date(Date.now() + daysFromNow * 86_400_000).toISOString();
+
+/** Calls claim_charge_attempt for a charge that is due (by default: due yesterday, period running for the next 29 days). */
+export async function claim(db: Queryable, sub: string, o: ClaimOptions = {}): Promise<{ attempt_id: string | null; refused_reason: string | null }> {
+  const due = o.due ?? iso(-1);
+  const result = await db.query("select * from public.claim_charge_attempt($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)", [
+    sub,
+    o.run ?? cryptoRandomUuid(),
+    o.env ?? "test",
+    o.cycle ?? 0,
+    o.kind ?? "charge",
+    o.amount ?? 3900,
+    due,
+    o.start ?? due,
+    o.end ?? iso(29),
+    o.mode ?? "capture",
+    o.confirm ?? false,
+  ]);
+  return result.rows[0] as { attempt_id: string | null; refused_reason: string | null };
+}
+
+export function cryptoRandomUuid(): string {
+  return globalThis.crypto.randomUUID();
+}
