@@ -43,7 +43,10 @@ describe("the isolated suite never reaches the project's database settings", () 
   it("does not read the application's environment or keys", () => {
     for (const source of files) {
       const code = source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
-      expect(code).not.toMatch(/SUPABASE|SERVICE_ROLE|NEXT_PUBLIC|SUMIT_|\.env/);
+      expect(code).not.toMatch(/SUPABASE|SERVICE_ROLE|NEXT_PUBLIC|SUMIT_|dotenv|\.env\.local/);
+      // the only environment variable the suite may read is the local test database URL
+      const used = [...code.matchAll(/process\.env\.([A-Z0-9_]+)/g)].map((match) => match[1]);
+      expect(used.filter((name) => name !== "TEST_DATABASE_URL")).toEqual([]);
       expect(code).not.toMatch(/fetch\(|api\.sumit\.co\.il/);
     }
   });
