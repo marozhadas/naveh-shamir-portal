@@ -7,13 +7,47 @@ import { buildAttemptRows, type AttemptRow } from "./billing-attention-view";
 
 export type AttentionEventRow = { id: string; eventType: string; message: string; registrationId: string | null; businessName: string; receivedAt: string };
 
+export type NoticeSummary = {
+  pending: number;
+  sending: number;
+  failed: number;
+  sent: number;
+  /** When the oldest notice still waiting was queued: a notice that waits is a customer who has not been told. */
+  oldestWaitingAt: string | null;
+  /** The last provider answer of a waiting notice, in words ("skipped" = no email provider is connected, nothing was sent). */
+  lastResult: string | null;
+};
+
 export type BillingAttentionView = {
   settings: BillingSettings | null;
   runnerEndpointEnabled: boolean;
   attempts: AttemptRow[];
   events: AttentionEventRow[];
+  notices: NoticeSummary | null;
   error: string | null;
 };
+
+type LooseSelect = { select: (columns: string) => { order: (column: string, options: { ascending: boolean }) => { limit: (count: number) => PromiseLike<{ data: unknown; error: unknown }> } } };
+
+async function loadNoticeSummary(client: unknown): Promise<NoticeSummary | null> {
+  try {
+    const { data, error } = await (client as { from: (table: string) => LooseSelect }).from("billing_notices").select("status, created_at, last_result").order("created_at", { ascending: true }).limit(1000);
+    if (error || !Array.isArray(data)) return null;
+    const rows = data as Array<{ status: string; created_at: string; last_result: string | null }>;
+    const summary: NoticeSummary = { pending: 0, sending: 0, failed: 0, sent: 0, oldestWaitingAt: null, lastResult: null };
+    for (const row of rows) {
+      if (row.status === "pending") summary.pending += 1;
+      else if (row.status === "sending") summary.sending += 1;
+      else if (row.status === "failed") summary.failed += 1;
+      else if (row.status === "sent") summary.sent += 1;
+      if ((row.status === "pending" || row.status === "failed") && !summary.oldestWaitingAt) summary.oldestWaitingAt = row.created_at;
+      if (row.status === "pending" && row.last_result) summary.lastResult = row.last_result;
+    }
+    return summary;
+  } catch {
+    return null;
+  }
+}
 
 /** Reads (never writes) what the admin screen shows: the open attempts, the attention items, and whether the two switches are on. */
 export async function loadBillingAttentionView(now = new Date()): Promise<BillingAttentionView> {
@@ -47,10 +81,11 @@ export async function loadBillingAttentionView(now = new Date()): Promise<Billin
         businessName: (event.business_registration_id && names.get(event.business_registration_id)) || "—",
         receivedAt: event.received_at,
       })),
+      notices: await loadNoticeSummary(admin),
       error: null,
     };
   } catch {
     // The billing migrations are not applied yet (or the database could not be read): the screen says so instead of failing.
-    return { settings: null, runnerEndpointEnabled, attempts: [], events: [], error: "מנגנון החיוב האוטומטי עדיין לא הוגדר במסד הנתונים." };
+    return { settings: null, runnerEndpointEnabled, attempts: [], events: [], notices: null, error: "מנגנון החיוב האוטומטי עדיין לא הוגדר במסד הנתונים." };
   }
 }

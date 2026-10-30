@@ -9,6 +9,7 @@ export const ROOT = path.resolve(__dirname, "..", "..");
 export const BASELINE_SQL = path.join(__dirname, "baseline.sql");
 export const FOUNDATION_SQL = path.join(ROOT, "supabase", "pending-migrations", "20261026000000_billing_automation_foundation.sql");
 export const RUNNER_SQL = path.join(ROOT, "supabase", "pending-migrations", "20261027000000_billing_runner_foundation.sql");
+export const CUSTOMER_FLOWS_SQL = path.join(ROOT, "supabase", "pending-migrations", "20261028000000_billing_customer_flows.sql");
 export const DATA_FIX_SQL = path.join(ROOT, "supabase", "pending-migrations", "20261026010000_backfill_launch_price_ends_at.MANUAL-DATA-FIX.sql");
 
 export const read = (file: string) => readFileSync(file, "utf8");
@@ -48,6 +49,7 @@ export async function createIsolatedDatabase(adminUrl: string | undefined): Prom
     await setup.query(read(BASELINE_SQL));
     await setup.query(read(FOUNDATION_SQL));
     await setup.query(read(RUNNER_SQL));
+    await setup.query(read(CUSTOMER_FLOWS_SQL));
   } catch (error) {
     logDiagnostic("migration-setup-failed", { database: name, ...errorSummary(error) });
     throw error;

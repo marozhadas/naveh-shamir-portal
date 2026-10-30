@@ -1,7 +1,8 @@
 import type { PaymentProvider, PaymentResult } from "@/domain/payments/payment-provider";
-import { decideDueCharge } from "@/domain/billing/decide-due-charge";
+import { decideDueCharge, type DueChargeDecision } from "@/domain/billing/decide-due-charge";
 import { decideChargeOutcome, type ChargeOutcome, type OutcomeDecision } from "@/domain/billing/decide-charge-outcome";
 import { classifyProviderAnswer, type AttemptMode } from "@/domain/billing/classify-provider-result";
+import type { SubscriptionStatus } from "@/types/subscription";
 import type { ApplyOutcomeRequest, BillingStore, ChargeCandidate } from "./billing-store";
 
 /**
@@ -98,89 +99,121 @@ export async function runDueCharges(deps: RunDeps): Promise<RunReport> {
       continue;
     }
 
-    const claim = await store.claim({
-      subscriptionId: candidate.subscriptionId,
-      runId,
-      environment,
-      cycleIndex: decision.cycleIndex,
-      kind: decision.kind,
-      amountAgorot: decision.amountAgorot,
-      dueAt: decision.dueAt,
-      periodStart: decision.periodStart,
-      periodEnd: decision.periodEnd,
-      mode,
-      afterCustomerConfirmation: false,
-    });
-    if (!claim.attemptId) {
-      bump(report.claimRefused, claim.refusedReason ?? "unknown");
+    const executed = await executeCharge(
+      { store, provider, now, environment, runId },
+      { subscriptionId: candidate.subscriptionId, planId: candidate.planId, status: candidate.status, paymentFailedAt: candidate.paymentFailedAt, gracePeriodEndsAt: null },
+      decision,
+      false,
+    );
+    if (executed.refusedReason) {
+      bump(report.claimRefused, executed.refusedReason);
       continue;
     }
-    const attemptId = claim.attemptId;
-
-    // 2. the request is about to be sent - recorded first; refused if it was already sent. If this fails NOTHING was sent: stop the run.
-    let sent;
-    try {
-      sent = await store.markRequestSent(attemptId);
-    } catch {
-      report.aborted = "could-not-mark-request";
+    if (executed.providerCalled) report.providerCalls += 1;
+    if (executed.aborted) {
+      report.aborted = executed.aborted;
       break;
     }
-
-    // THE ONE REQUEST. No retry, no loop, no timer.
-    report.providerCalls += 1;
-    let result: PaymentResult | null = null;
-    let error: unknown = null;
-    try {
-      result = await provider.charge({
-        customerId: sent.providerCustomerId,
-        amountAgorot: decision.amountAgorot,
-        description: `${PLAN_NAME[candidate.planId] ?? candidate.planId} - Naveh Shamir`,
-        uniqueKey: sent.correlationRef,
-        vatIncluded: true,
-        sendDocumentByEmail: true,
-      });
-    } catch (caught) {
-      error = caught;
-    }
-
-    // 3. the answer is written down at once; if that fails we still try to save the whole outcome below
-    if (result) {
-      try {
-        await store.recordProviderAnswer({
-          attemptId,
-          providerPaymentId: result.paymentId,
-          providerDocumentId: result.documentId,
-          providerStatus: result.providerStatusText,
-          providerValid: result.reportedValid,
-          providerAmountAgorot: result.amountAgorot,
-        });
-      } catch {
-        // keep going
-      }
-    }
-
-    // 4. decide and apply, atomically
-    const outcome = classifyProviderAnswer({ attemptMode: mode, attemptAmountAgorot: decision.amountAgorot, result, error });
-    const outcomeDecision = decideChargeOutcome({
-      subscription: { status: candidate.status, paymentFailedAt: candidate.paymentFailedAt, gracePeriodEndsAt: null },
-      cycle: { cycleIndex: decision.cycleIndex, dueAt: decision.dueAt, nextDueAt: decision.periodEnd, amountAgorot: decision.amountAgorot },
-      attemptId,
-      outcome,
-      now: now(),
-    });
-    try {
-      await store.applyOutcome(toApplyRequest({ attemptId, outcome, decision: outcomeDecision, result }));
-    } catch {
-      report.aborted = "could-not-save-outcome";
-      break;
-    }
-
-    if (outcomeDecision.kind === "payment-succeeded") report.charged += 1;
-    else if (outcomeDecision.kind === "authorised") report.authorised += 1;
-    else if (outcomeDecision.kind === "payment-failed") report.failed += 1;
+    if (executed.outcome === "payment-succeeded") report.charged += 1;
+    else if (executed.outcome === "authorised") report.authorised += 1;
+    else if (executed.outcome === "payment-failed") report.failed += 1;
     else report.uncertain += 1;
   }
   return report;
+}
+
+export type ChargeSubject = { subscriptionId: string; planId: string; status: SubscriptionStatus; paymentFailedAt: Date | null; gracePeriodEndsAt: Date | null };
+export type ChargeToExecute = Extract<DueChargeDecision, { action: "charge" }>;
+export type ExecutedCharge = {
+  /** The database refused the claim (nothing was sent). */
+  refusedReason?: string;
+  /** A step failed that makes continuing unsafe; the attempt stays open and nothing is re-sent. */
+  aborted?: "could-not-mark-request" | "could-not-save-outcome";
+  providerCalled: boolean;
+  outcome?: OutcomeDecision["kind"];
+};
+
+/**
+ * THE ONE PLACE a charge request is sent, for the schedule and for a customer who confirmed a resume alike: claim -> mark the request
+ * as sent -> ONE provider.charge -> write the answer down -> apply the whole outcome in one transaction. No loop, no timer, no second
+ * request: whatever happens after the claim leaves the attempt open for a person.
+ */
+export async function executeCharge(deps: { store: BillingStore; provider: PaymentProvider; now: () => Date; environment: "test" | "production"; runId: string }, subject: ChargeSubject, decision: ChargeToExecute, afterCustomerConfirmation: boolean): Promise<ExecutedCharge> {
+  const { store, provider, now, environment, runId } = deps;
+  const mode: AttemptMode = provider.dryRun ? "authorise-only" : "capture";
+
+  // 1. the database claims the attempt (and re-validates every rule under the row lock)
+  const claim = await store.claim({
+    subscriptionId: subject.subscriptionId,
+    runId,
+    environment,
+    cycleIndex: decision.cycleIndex,
+    kind: decision.kind,
+    amountAgorot: decision.amountAgorot,
+    dueAt: decision.dueAt,
+    periodStart: decision.periodStart,
+    periodEnd: decision.periodEnd,
+    mode,
+    afterCustomerConfirmation,
+  });
+  if (!claim.attemptId) return { refusedReason: claim.refusedReason ?? "unknown", providerCalled: false };
+  const attemptId = claim.attemptId;
+
+  // 2. the request is about to be sent - recorded first; refused if it was already sent. If this fails NOTHING was sent.
+  let sent;
+  try {
+    sent = await store.markRequestSent(attemptId);
+  } catch {
+    return { aborted: "could-not-mark-request", providerCalled: false };
+  }
+
+  // THE ONE REQUEST. No retry, no loop, no timer.
+  let result: PaymentResult | null = null;
+  let error: unknown = null;
+  try {
+    result = await provider.charge({
+      customerId: sent.providerCustomerId,
+      amountAgorot: decision.amountAgorot,
+      description: `${PLAN_NAME[subject.planId] ?? subject.planId} - Naveh Shamir`,
+      uniqueKey: sent.correlationRef,
+      vatIncluded: true,
+      sendDocumentByEmail: true,
+    });
+  } catch (caught) {
+    error = caught;
+  }
+
+  // 3. the answer is written down at once; if that fails we still try to save the whole outcome below
+  if (result) {
+    try {
+      await store.recordProviderAnswer({
+        attemptId,
+        providerPaymentId: result.paymentId,
+        providerDocumentId: result.documentId,
+        providerStatus: result.providerStatusText,
+        providerValid: result.reportedValid,
+        providerAmountAgorot: result.amountAgorot,
+      });
+    } catch {
+      // keep going
+    }
+  }
+
+  // 4. decide and apply, atomically
+  const outcome = classifyProviderAnswer({ attemptMode: mode, attemptAmountAgorot: decision.amountAgorot, result, error });
+  const outcomeDecision = decideChargeOutcome({
+    subscription: { status: subject.status, paymentFailedAt: subject.paymentFailedAt, gracePeriodEndsAt: subject.gracePeriodEndsAt },
+    cycle: { cycleIndex: decision.cycleIndex, dueAt: decision.dueAt, nextDueAt: decision.periodEnd, amountAgorot: decision.amountAgorot },
+    attemptId,
+    outcome,
+    now: now(),
+  });
+  try {
+    await store.applyOutcome(toApplyRequest({ attemptId, outcome, decision: outcomeDecision, result }));
+  } catch {
+    return { aborted: "could-not-save-outcome", providerCalled: true };
+  }
+  return { providerCalled: true, outcome: outcomeDecision.kind };
 }
 
 /** The database request that records an outcome decision (also used when a person confirms a reconciled payment). */

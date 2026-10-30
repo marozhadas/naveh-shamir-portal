@@ -38,3 +38,11 @@ Cost: none (a local container). A hosted Supabase branch would cost 0.01344 USD 
 Every run writes a JSON report, and every failed test and every retry or failure of `CREATE DATABASE` is appended as one JSON line to `scripts/billing-db-test/output/diagnostics.log` - together with a snapshot of the sessions connected to the local test server (database, state, wait event, the first 120 characters of the running statement; never a connection string). The `output/` folder is git-ignored and local only. If a run is flaky, read `diagnostics.log` first: `create-database-retry` entries mean another session still held `template1`; `test-failed` entries carry the error and stack.
 
 The test databases are created as UTF8 explicitly (the resolution notes are Hebrew), whatever encoding the local server was initialised with.
+
+## Files
+- `billing-foundation.dbtest.ts` - the 2C-2 foundation (claim rules, ledger, triggers, access).
+- `billing-runner.dbtest.ts` - the 2C-3 runner, atomic outcome, reconciliation, documented resolution (policies I and J).
+- `billing-customer.dbtest.ts` - the 2C-4 customer flows (replace card, confirmed resume, cancel, notice outbox, the scheduler endpoint with its notice step).
+- `billing-rollback.dbtest.ts` - UP (all three migrations) then DOWN (customer flows, then the foundation) restores each earlier schema exactly.
+- `pg-store.ts`, `pg-customer-store.ts`, `mock-provider.ts` - the stores over a direct connection and the mock of SUMIT.
+- Never run two copies of the suite against the same local server at once (they share the server and one run's cleanup breaks the other).

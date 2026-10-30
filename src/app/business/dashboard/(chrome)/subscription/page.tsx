@@ -10,6 +10,9 @@ import { getOwnedPaymentMethodMask } from "@/repositories/supabase-subscription-
 import { CancelPayMeSubscriptionButton } from "@/components/business-dashboard/CancelPayMeSubscriptionButton/CancelPayMeSubscriptionButton";
 import { PaymentMethodTrialForm } from "@/components/business-dashboard/PaymentMethodTrialForm/PaymentMethodTrialForm";
 import { getPaymentResume, PAYMENT_METHOD_ROUTE } from "@/lib/business-owner/payment-resume";
+import { getSupabaseSessionUser } from "@/lib/supabase/server-client";
+import { loadSumitBillingPanel } from "@/lib/billing/customer-page-data";
+import { SumitBillingPanel } from "@/components/business-dashboard/SumitBillingPanel/SumitBillingPanel";
 import { resolveDashboardViewer } from "../../resolve-dashboard-viewer";
 import styles from "./subscription.module.css";
 
@@ -36,6 +39,8 @@ export default async function BusinessSubscriptionPage() {
   // An existing PayMe subscription always keeps its billing section (and its cancel button), whatever the switch says.
   const hasPayMeSubscription = subscription?.paymentProvider === "payme";
   const payment = isRealSubscription && (payMeConfig || hasPayMeSubscription) ? await getOwnedPaymentMethodMask(business.id, view.viewer.id) : null;
+  // A SUMIT subscription has its own billing section (card, resume after a failed charge, cancel). Null while the billing migrations are not applied.
+  const sumitPanel = isRealSubscription && subscription?.paymentProvider === "sumit" ? await loadSumitBillingPanel({ registrationId: business.id, ownerId: view.viewer.id, email: (await getSupabaseSessionUser())?.email }) : null;
   const graceDaysLeft =
     summary.gracePeriodEndsAt !== null ? Math.max(0, Math.ceil((new Date(summary.gracePeriodEndsAt).getTime() - renderNow.getTime()) / (24 * 60 * 60 * 1000))) : null;
 
@@ -135,6 +140,8 @@ export default async function BusinessSubscriptionPage() {
           )}
         </section>
       )}
+
+      {sumitPanel && <SumitBillingPanel data={sumitPanel} />}
 
       {payMeConfig && summary.stage === "awaiting-trial-start" && (
         <section className={styles.planCard} aria-labelledby="start-trial-heading">

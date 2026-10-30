@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { saveSumitPaymentMethodForRegistrationAction } from "@/app/business/dashboard/sumit-payment-actions";
+import { saveSumitPaymentMethodForRegistrationAction, type SaveSumitCardState } from "@/app/business/dashboard/sumit-payment-actions";
 import { CardTrustBadges } from "../PaymentMethodTrialForm/CardTrustBadges";
 import { COMMUNICATION_ERROR_MESSAGE, validatePayer, type PayerFieldErrors } from "../PaymentMethodTrialForm/tokenize-payer";
 import { normalizeCard, requestToken, type CardFieldErrors, type PaymentsJsGlobal } from "@/lib/sumit/payments-js";
@@ -22,6 +22,8 @@ type SumitCardFormProps = {
   /** The pending registration whose card is being saved (the server checks it belongs to the signed-in owner). */
   registrationId: string;
   onCompleted: () => void;
+  /** What receives the token. Default: the registration step (saves the first card). The subscription page passes the action that REPLACES the card of an existing subscription. */
+  saveAction?: (input: { registrationId: string; token: string; payer: { firstName: string; lastName: string; email: string; phone: string }; consent: boolean }) => Promise<SaveSumitCardState>;
 };
 
 type CardRefs = { number: HTMLInputElement | null; month: HTMLInputElement | null; year: HTMLInputElement | null; cvv: HTMLInputElement | null };
@@ -37,7 +39,7 @@ type CardRefs = { number: HTMLInputElement | null; month: HTMLInputElement | nul
  *     never a card number, expiry, CVV or ID number (the action refuses anything else);
  *   - never shows SUMIT's own message text, and has its own timeout (payments.js is silent when the request cannot be sent).
  */
-export function SumitCardForm({ companyId, apiPublicKey, registrationId, onCompleted }: SumitCardFormProps) {
+export function SumitCardForm({ companyId, apiPublicKey, registrationId, onCompleted, saveAction = saveSumitPaymentMethodForRegistrationAction }: SumitCardFormProps) {
   const paymentsRef = useRef<PaymentsJsGlobal | null>(null);
   const busyRef = useRef(false);
   const mountedRef = useRef(false);
@@ -134,7 +136,7 @@ export function SumitCardForm({ companyId, apiPublicKey, registrationId, onCompl
 
       // the token exists: the card is no longer needed on the page
       clearCard();
-      const outcome = await saveSumitPaymentMethodForRegistrationAction({
+      const outcome = await saveAction({
         registrationId,
         token: attempt.token,
         payer: { firstName: payer.firstName, lastName: payer.lastName, email: payer.email, phone: payer.phone },
@@ -154,7 +156,7 @@ export function SumitCardForm({ companyId, apiPublicKey, registrationId, onCompl
       busyRef.current = false;
       if (mountedRef.current) setBusy(false);
     }
-  }, [apiPublicKey, clearCard, companyId, consent, onCompleted, payer, registrationId]);
+  }, [apiPublicKey, clearCard, companyId, consent, onCompleted, payer, registrationId, saveAction]);
 
   if (loadError) {
     return (

@@ -22,15 +22,20 @@ export function paymentResult(overrides: Partial<PaymentResult> = {}): PaymentRe
 
 export type ChargeScript = (input: ChargeInput, callNumber: number) => PaymentResult | Promise<PaymentResult>;
 
-export function mockProvider(options: { dryRun?: boolean; charge?: ChargeScript; getPayment?: (id: string) => PaymentResult | Promise<PaymentResult>; listPayments?: (input: ListPaymentsInput) => ListedPayments | Promise<ListedPayments> } = {}) {
-  const calls = { charge: [] as ChargeInput[], getPayment: [] as string[], listPayments: [] as ListPaymentsInput[], other: 0 };
+export function mockProvider(options: { dryRun?: boolean; charge?: ChargeScript; getPayment?: (id: string) => PaymentResult | Promise<PaymentResult>; savePaymentMethod?: (input: unknown) => { customerId: string; paymentMethodId: string | null; cardMask: string | null } | Promise<{ customerId: string; paymentMethodId: string | null; cardMask: string | null }>; listPayments?: (input: ListPaymentsInput) => ListedPayments | Promise<ListedPayments> } = {}) {
+  const calls = { save: [] as unknown[], charge: [] as ChargeInput[], getPayment: [] as string[], listPayments: [] as ListPaymentsInput[], other: 0 };
   let counter = 0;
   const provider: PaymentProvider = {
     id: "sumit",
     dryRun: options.dryRun ?? false,
-    async savePaymentMethod() {
-      calls.other += 1;
-      throw new Error("the runner must never save a payment method");
+    async savePaymentMethod(input) {
+      // Only a customer's card replacement may save a card: the runner and the reconciliation must never, so an unscripted call is counted and refused.
+      if (!options.savePaymentMethod) {
+        calls.other += 1;
+        throw new Error("the runner must never save a payment method");
+      }
+      calls.save.push(input);
+      return options.savePaymentMethod(input);
     },
     async getPaymentMethod() {
       calls.other += 1;

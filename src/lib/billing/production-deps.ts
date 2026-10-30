@@ -1,7 +1,11 @@
 import "server-only";
 import { getPaymentProvider } from "@/lib/payments/get-payment-provider";
 import { getSumitConfig } from "@/lib/sumit/config";
+import { createAdminSupabaseClient } from "@/lib/supabase/admin-client";
+import { getEmailProvider } from "@/lib/email/get-email-provider";
+import { getSiteOrigin } from "@/utils/site-origin";
 import { createSupabaseBillingStore } from "./supabase-billing-store";
+import { createSupabaseCustomerStore } from "./supabase-customer-store";
 import type { EndpointDeps } from "./billing-endpoint";
 
 /** Wires the scheduler endpoint to the real store and the real provider. Nothing here runs by itself: see billing-endpoint.ts for the two switches. */
@@ -19,5 +23,14 @@ export function productionEndpointDeps(): EndpointDeps {
     getEnvironment: () => (getSumitConfig()?.environment === "production" ? "production" : "test"),
     now: () => new Date(),
     newRunId: () => globalThis.crypto.randomUUID(),
+    getNotices: () => ({
+      store: createSupabaseCustomerStore(),
+      siteOrigin: getSiteOrigin(),
+      send: ({ to, subject, text }) => getEmailProvider().sendTransactionalEmail({ toEmail: to, subject, text }),
+      resolveEmail: async (ownerId) => {
+        const { data } = await createAdminSupabaseClient().auth.admin.getUserById(ownerId);
+        return data.user?.email ?? null;
+      },
+    }),
   };
 }

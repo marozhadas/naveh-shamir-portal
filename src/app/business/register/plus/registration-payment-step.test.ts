@@ -123,21 +123,21 @@ describe("the SUMIT card form only SAVES the card", () => {
   const code = strip(form);
 
   it("calls only the SUMIT save action, and sends it ONLY the registration id, the one-time token, the payer and the consent", () => {
-    expect(code).toMatch(/await saveSumitPaymentMethodForRegistrationAction\(\{\s*registrationId,\s*token: attempt\.token,\s*payer: \{ firstName: payer\.firstName, lastName: payer\.lastName, email: payer\.email, phone: payer\.phone \},\s*consent,\s*\}\)/);
+    expect(code).toMatch(/await saveAction\(\{\s*registrationId,\s*token: attempt\.token,\s*payer: \{ firstName: payer\.firstName, lastName: payer\.lastName, email: payer\.email, phone: payer\.phone \},\s*consent,\s*\}\)/);
     expect(code).not.toMatch(/generate-subscription|activateTrial|startRealBusinessTrial|savePaymentMethodForRegistrationAction/);
   });
 
   it("card data never leaves the inputs: uncontrolled inputs read through refs, no state/props/storage/logs, no card field in the action call", () => {
     expect(code).not.toMatch(/localStorage|sessionStorage|console\./);
     expect(code).not.toMatch(/useState\([^)]*(card|token|cvv|number)/i);
-    const call = code.slice(code.indexOf("await saveSumitPaymentMethodForRegistrationAction"), code.indexOf("if (outcome.status"));
+    const call = code.slice(code.indexOf("await saveAction"), code.indexOf("if (outcome.status"));
     expect(call).not.toMatch(/card|cvv|number|expir|month|year|citizen/i);
     for (const marker of ['data-og="cardnumber"', 'data-og="expirationmonth"', 'data-og="expirationyear"', 'data-og="cvv"']) expect(form).toContain(marker);
     // no ID-number field is collected
     expect(form).not.toContain('data-og="citizenid"');
     // the card is wiped from the page as soon as a token exists
     expect(code.indexOf("clearCard();")).toBeGreaterThan(code.indexOf("requestToken("));
-    expect(code.indexOf("clearCard();")).toBeLessThan(code.indexOf("await saveSumitPaymentMethodForRegistrationAction"));
+    expect(code.indexOf("clearCard();")).toBeLessThan(code.indexOf("await saveAction"));
   });
 
   it("double submission is prevented: a lock before anything starts, one tokenization per click, no native submit, no BindFormSubmit", () => {
@@ -164,7 +164,7 @@ describe("the SUMIT card form only SAVES the card", () => {
     expect(code).toContain("new AbortController()");
     expect(code).toContain("attemptRef.current?.abort()");
     expect(code).toContain('attempt.status === "cancelled" || !mountedRef.current) return;');
-    expect(code.indexOf('attempt.status === "cancelled"')).toBeLessThan(code.indexOf("await saveSumitPaymentMethodForRegistrationAction"));
+    expect(code.indexOf('attempt.status === "cancelled"')).toBeLessThan(code.indexOf("await saveAction"));
     expect(code).toContain("if (!mountedRef.current) return; // removed during the save");
   });
 

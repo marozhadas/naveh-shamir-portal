@@ -3,6 +3,8 @@ import type { PaymentProvider } from "@/domain/payments/payment-provider";
 import type { BillingStore } from "./billing-store";
 import { runDueCharges, sweepAndEscalate } from "./charge-runner";
 import { reconcileOpenAttempts } from "./reconcile";
+import { deliverPendingNotices, type NoticeSender } from "./deliver-notices";
+import type { NoticeStore } from "./customer-store";
 
 /**
  * The scheduler endpoint (POST /api/billing/run). It is DISABLED by default and NOT connected to any schedule (no cron entry exists):
@@ -14,7 +16,8 @@ import { reconcileOpenAttempts } from "./reconcile";
  * did not exist. Only counts are returned, never secrets, ids or customer data.
  *
  * What one call does, in order: marks stale claims as uncertain and escalates old uncertain attempts (bookkeeping), reconciles uncertain
- * attempts (read-only towards the provider), then runs the due charges (one charge per subscription, never a retry).
+ * attempts (read-only towards the provider), then runs the due charges (one charge per subscription, never a retry), and last delivers
+ * the customers' billing notices from the outbox (a notice is marked sent only when an email provider confirmed it).
  */
 
 export const MIN_SECRET_LENGTH = 32;
@@ -29,6 +32,8 @@ export type EndpointDeps = {
   getEnvironment: () => "test" | "production";
   now: () => Date;
   newRunId: () => string;
+  /** The customers' notices, built lazily and only after authorisation. Optional: without it the endpoint only charges and reconciles. */
+  getNotices?: () => { store: NoticeStore; send: NoticeSender; resolveEmail: (ownerId: string) => Promise<string | null>; siteOrigin: string };
 };
 
 const notFound = () => new Response(null, { status: 404 });
@@ -64,7 +69,16 @@ export async function handleBillingRun(request: Request, deps: EndpointDeps): Pr
     const maintenance = await sweepAndEscalate(store);
     const reconciliation = await reconcileOpenAttempts({ store, provider, now: deps.now });
     const run = await runDueCharges({ store, provider, now: deps.now, environment: deps.getEnvironment(), runId: deps.newRunId() });
-    return json({ ok: true, maintenance, reconciliation, run });
+    // Last, so that the failure notices created by THIS run go out in the same call. It never throws and never touches a subscription.
+    let notices: Awaited<ReturnType<typeof deliverPendingNotices>> | { errored: true } | null = null;
+    if (deps.getNotices) {
+      try {
+        notices = await deliverPendingNotices(deps.getNotices());
+      } catch {
+        notices = { errored: true }; // the charges above are done: a notice problem must not turn the run into a failure
+      }
+    }
+    return json({ ok: true, maintenance, reconciliation, run, notices });
   } catch {
     return json({ ok: false, reason: "run-failed" }, 500);
   }

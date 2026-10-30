@@ -65,7 +65,7 @@ describe("the charge runner is the ONLY code that can send a charge, once, after
       .filter((file) => !/[\\/](lib|domain)[\\/]billing[\\/]/.test(file))
       .filter((file) => /from "@\/(lib|domain)\/billing\//.test(read(file)))
       .map((file) => path.relative(SRC, file).replace(/\\/g, "/"));
-    expect(importers.sort()).toEqual(["app/admin/(protected)/billing/actions.ts", "app/api/billing/run/route.ts", "lib/admin/billing-attention-data.ts", "lib/admin/billing-attention-view.ts"]);
+    expect(importers.sort()).toEqual(["app/admin/(protected)/billing/actions.ts", "app/api/billing/run/route.ts", "app/business/dashboard/(chrome)/subscription/page.tsx", "app/business/dashboard/sumit-subscription-actions.ts", "components/business-dashboard/SumitBillingPanel/SumitBillingPanel.tsx", "lib/admin/billing-attention-data.ts", "lib/admin/billing-attention-view.ts"]);
   });
 
   it("the production store is server-only and the only module that uses the database client", () => {

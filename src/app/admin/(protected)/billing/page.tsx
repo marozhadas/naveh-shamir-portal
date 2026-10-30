@@ -31,6 +31,25 @@ export default async function BillingAttentionPage() {
         )}
       </section>
 
+      <section aria-labelledby="customer-notices">
+        <h2 id="customer-notices" className={styles.sectionTitle}>הודעות ללקוחות על חיובים</h2>
+        {!view.notices ? (
+          <p className={styles.empty}>אין נתונים (המיגרציה של ההודעות עדיין לא הוחלה).</p>
+        ) : (
+          <>
+            <p className={styles.lead}>
+              נשלחו: <strong>{view.notices.sent}</strong> · ממתינות: <strong>{view.notices.pending + view.notices.sending}</strong> · נכשלו סופית: <strong>{view.notices.failed}</strong>
+            </p>
+            {view.notices.pending + view.notices.failed > 0 && (
+              <p className={styles.notice}>
+                יש לקוחות שעדיין לא קיבלו הודעה על חיוב שנכשל{view.notices.oldestWaitingAt ? " (הוותיקה ביותר מ-" + fmtDateTime(view.notices.oldestWaitingAt) + ")" : ""}.
+                {view.notices.lastResult === "skipped" ? " לא מחובר ספק דוא״ל, ולכן דבר לא נשלח. חיוב אמיתי בפרודקשן נשאר חסום עד שההודעות מחוברות." : ""}
+              </p>
+            )}
+          </>
+        )}
+      </section>
+
       <section aria-labelledby="open-attempts">
         <h2 id="open-attempts" className={styles.sectionTitle}>ניסיונות חיוב פתוחים</h2>
         {view.attempts.length === 0 ? (
