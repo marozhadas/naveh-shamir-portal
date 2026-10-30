@@ -16,9 +16,75 @@ export const read = (file: string) => readFileSync(file, "utf8");
 
 export type Isolated = { url: string; name: string; pool: Pool; connect: () => Promise<Client>; drop: () => Promise<void> };
 
-/** A brand-new, throw-away database on the LOCAL server, with the baseline subset of the live schema and the 2C-2 foundation migration applied. */
+type Entry = { url: string; name: string; base: URL };
+/** Every database this test file created, and the ones that are free to be handed out again. */
+const created: Entry[] = [];
+const free: Entry[] = [];
+
+/**
+ * Empties a database back to the state right after the migrations (every table of the public and auth schemas emptied, the sequences
+ * restarted, the settings row recreated with its defaults), after ending every other session on it. A fresh DATABASE per test cost two
+ * forced checkpoints each (CREATE and DROP): on this Windows machine they sometimes stalled the whole server for a minute or more
+ * (see output/diagnostics.log, "slow-test-snapshot": the drop waiting on CheckpointDone). A reset is a TRUNCATE.
+ */
+async function resetDatabase(url: string): Promise<void> {
+  const client = new Client({ connectionString: url });
+  await client.connect();
+  try {
+    await client.query("select pg_terminate_backend(pid) from pg_stat_activity where datname = current_database() and pid <> pg_backend_pid()");
+    await client.query(`do $$
+      declare tables text;
+      begin
+        select string_agg(format('%I.%I', schemaname, tablename), ', ') into tables from pg_tables where schemaname in ('public', 'auth');
+        if tables is not null then execute 'truncate table ' || tables || ' restart identity cascade'; end if;
+      end $$`);
+    await client.query("insert into public.billing_settings default values");
+  } finally {
+    await client.end();
+  }
+}
+
+/** Drops every database this test file created (called once, when the file is done). */
+export async function dropAllIsolatedDatabases(): Promise<void> {
+  const entries = created.splice(0, created.length);
+  free.length = 0;
+  if (entries.length === 0) return;
+  const dropper = new Client({ connectionString: entries[0].base.toString() });
+  await dropper.connect();
+  try {
+    for (const entry of entries) await dropper.query(`drop database if exists ${entry.name} with (force)`);
+  } finally {
+    await dropper.end();
+  }
+}
+
+function handle(entry: Entry): Isolated {
+  const pool = new Pool({ connectionString: entry.url, max: 40 });
+  return {
+    url: entry.url,
+    name: entry.name,
+    pool,
+    connect: async () => {
+      const client = new Client({ connectionString: entry.url });
+      await client.connect();
+      return client;
+    },
+    // not dropped: it is emptied and handed out again by the next createIsolatedDatabase of this file
+    drop: async () => {
+      await pool.end();
+      free.push(entry);
+    },
+  };
+}
+
+/** A throw-away database on the LOCAL server, with the baseline subset of the live schema and the three migrations applied, and EMPTY (a fresh one, or a reset one of this file). */
 export async function createIsolatedDatabase(adminUrl: string | undefined): Promise<Isolated> {
   const base = assertLocalTestDatabase(adminUrl);
+  const reusable = free.pop();
+  if (reusable) {
+    await resetDatabase(reusable.url);
+    return handle(reusable);
+  }
   const name = `billing_test_${randomBytes(5).toString("hex")}`;
   const admin = new Client({ connectionString: base.toString() });
   await admin.connect();
@@ -57,24 +123,9 @@ export async function createIsolatedDatabase(adminUrl: string | undefined): Prom
     await setup.end();
   }
 
-  const pool = new Pool({ connectionString: url, max: 40 });
-  return {
-    url,
-    name,
-    pool,
-    connect: async () => {
-      const client = new Client({ connectionString: url });
-      await client.connect();
-      return client;
-    },
-    drop: async () => {
-      await pool.end();
-      const dropper = new Client({ connectionString: base.toString() });
-      await dropper.connect();
-      await dropper.query(`drop database if exists ${name} with (force)`);
-      await dropper.end();
-    },
-  };
+  const entry: Entry = { url, name, base };
+  created.push(entry);
+  return handle(entry);
 }
 
 export type Queryable = { query: (sql: string, params?: unknown[]) => Promise<{ rows: Record<string, unknown>[] }> };

@@ -10,7 +10,8 @@ import { renderBillingNotice } from "../../src/domain/billing/notices.ts";
  *
  * ONE recipient, ONE message. It is a connection test: it does not read the notice outbox, does not touch the database, and is not affected
  * by EMAIL_NOTICES_ENABLED (that switch is for the customers' notices). The API key is never printed. The send carries an idempotency key
- * derived from the approval code, so repeating the same approved command cannot deliver a second copy.
+ * derived from the approval code: repeating the same approved command within Resend's 24 hours returns the original answer instead of
+ * sending again. After 24 hours the key is forgotten and the same command would send a second copy.
  */
 function arg(name) {
   const index = process.argv.indexOf(`--${name}`);
@@ -53,6 +54,6 @@ if (!isApproved(message, confirm)) {
 const result = await sendWithResend(check.config, { to: message.to, subject: message.subject, text: message.text, idempotencyKey: `resend-check/${code}` });
 if (result.status === "sent") console.log(`\nSENT. Resend accepted it (id ${result.id}).`);
 else {
-  console.error(`\nNOT SENT: ${result.error}${result.retryable ? " (it may be retried: the same approved command cannot deliver twice)" : ""}`);
+  console.error(`\nNOT SENT: ${result.error}${result.retryable ? " (retrying the same approved command within 24 hours will not send a second copy)" : ""}`);
   process.exitCode = 1;
 }

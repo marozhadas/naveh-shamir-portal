@@ -2,15 +2,19 @@ import { renderBillingNotice } from "@/domain/billing/notices";
 import type { NoticeStore } from "./customer-store";
 
 /**
- * Delivers the customer's billing notices from the outbox. Never throws, never sends twice for one notice in one run, and never claims
- * a notice was sent unless the email provider said so: with no provider connected the notice stays pending ("skipped") and the admin
- * screen shows it as waiting.
+ * Delivers the customer's billing notices from the outbox. Never throws, takes each notice once per run, and never claims a notice was
+ * sent unless the email provider said so: with no provider connected the notice stays pending ("skipped") and the admin screen shows it
+ * as waiting.
+ *
+ * Delivery is AT LEAST ONCE, not exactly once: if the process dies after the provider accepted a message and before the outbox row is
+ * marked sent, the row is handed out again after its 15-minute lease. The provider's idempotency key absorbs that repeat only within
+ * Resend's 24 hours and only for an unchanged message (see resend-transport.ts); beyond that a repeat would send a second copy.
  *
  * It only reads the outbox and sends emails: it charges nothing and changes no subscription.
  */
 
 export type NoticeSendResult = { status: "sent" | "failed" | "skipped"; error?: string };
-/** idempotencyKey: one per notice, so that a send repeated after a crash or a timeout cannot deliver a second copy. */
+/** idempotencyKey: one per notice. It lets the provider drop a repeat of the same message within ITS 24-hour window - it is not a guarantee against duplicates beyond that. */
 export type NoticeSender = (message: { to: string; subject: string; text: string; idempotencyKey: string }) => Promise<NoticeSendResult>;
 
 export type NoticeReport = { queued: number; claimed: number; sent: number; failed: number; skipped: number; errored: boolean };

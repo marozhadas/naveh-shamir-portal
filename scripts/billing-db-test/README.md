@@ -46,3 +46,6 @@ The test databases are created as UTF8 explicitly (the resolution notes are Hebr
 - `billing-rollback.dbtest.ts` - UP (all three migrations) then DOWN (customer flows, then the foundation) restores each earlier schema exactly.
 - `pg-store.ts`, `pg-customer-store.ts`, `mock-provider.ts` - the stores over a direct connection and the mock of SUMIT.
 - Never run two copies of the suite against the same local server at once (they share the server and one run's cleanup breaks the other).
+
+## One database per test FILE, emptied between tests
+Creating and dropping a database per test made the whole local server stall (every CREATE / DROP DATABASE forces a checkpoint; on a busy Windows machine the drop sometimes waited on "CheckpointDone" for a minute or more - recorded by the watchdog in `output/diagnostics.log` as "slow-test-snapshot"). Now each test file creates its databases once, a test gets a database that was EMPTIED (every table of the public and auth schemas truncated, sequences restarted, the settings row recreated, other sessions ended), and the databases are dropped once when the file is done. The full suite went from ~2 minutes with a stall to ~25 seconds.

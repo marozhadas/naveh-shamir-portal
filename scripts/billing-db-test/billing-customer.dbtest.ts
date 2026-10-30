@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { dueDateOfCycle } from "@/domain/billing/billing-schedule";
 import { PaymentProviderError } from "@/domain/payments/payment-provider";
 import { decideChargeOutcome } from "@/domain/billing/decide-charge-outcome";
@@ -7,6 +7,8 @@ import { cancelOwnSubscription, confirmResume, updateCardForSubscription } from 
 import { deliverPendingNotices, type NoticeSender } from "@/lib/billing/deliver-notices";
 import { handleBillingRun, MIN_SECRET_LENGTH } from "@/lib/billing/billing-endpoint";
 import { createIsolatedDatabase, cryptoRandomUuid, dueWindow, seed, type Isolated } from "./db";
+import { sendWithResend } from "@/lib/email/resend-transport";
+import { fakeResend } from "./fake-resend";
 import { mockProvider, paymentResult } from "./mock-provider";
 import { createPgBillingStore } from "./pg-store";
 import { createPgCustomerStore } from "./pg-customer-store";
@@ -16,6 +18,9 @@ import { createPgCustomerStore } from "./pg-customer-store";
  * notice step, against a REAL local Postgres and a MOCK of SUMIT. Every test gets its own throw-away database. No network, no payment
  * call, nothing live. (Skipped without TEST_DATABASE_URL.)
  */
+// the sender module is server-only in Next; here it runs in plain Node against a LOCAL FAKE of Resend (nothing leaves the machine)
+vi.mock("server-only", () => ({}));
+const { sendTransactionalNotice } = await import("@/lib/email/transactional-sender");
 const enabled = Boolean(process.env.TEST_DATABASE_URL);
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -544,7 +549,7 @@ describe.skipIf(!enabled)("the customer flows against a real local Postgres and 
       });
     });
 
-    it("with no email provider connected the notice is NOT marked sent: it stays pending and is shown as waiting; when a provider confirms, it is sent exactly once", async () => {
+    it("with no email provider connected the notice is NOT marked sent: it stays pending and is shown as waiting; when a provider confirms it is marked sent, and a later run does not send it again", async () => {
       await withDb(async (ctx) => {
         await seed(ctx.db.pool);
         await runSchedule(ctx, rejecting().provider);
@@ -568,7 +573,7 @@ describe.skipIf(!enabled)("the customer flows against a real local Postgres and 
       });
     });
 
-    it("failures are retried up to five times and then stop; two senders at once never deliver the same notice twice", async () => {
+    it("failures are retried up to five times and then stop; two senders at once never take the same notice (the outbox hands each one to a single sender)", async () => {
       await withDb(async (ctx) => {
         await seed(ctx.db.pool);
         await runSchedule(ctx, rejecting().provider);
@@ -626,6 +631,118 @@ describe.skipIf(!enabled)("the customer flows against a real local Postgres and 
         const log: string[] = [];
         await deliver(ctx, sender(log));
         expect(log.some((line) => line.includes("תקופת החסד"))).toBe(true);
+      });
+    });
+  });
+
+describe("the whole notice path through the real Resend transport, against a local FAKE of Resend", () => {
+    const KEY = "re_" + "K".repeat(33);
+    const ON = { RESEND_API_KEY: KEY, EMAIL_NOTICES_ENABLED: "true" };
+    const emailOf = async (ownerId: string) => `${ownerId}@example.test`;
+    /** The production sender (switch + configuration + transport), with only the network replaced by the fake. */
+    const via = (fake: ReturnType<typeof fakeResend>, env: Record<string, string | undefined>): NoticeSender => (message) =>
+      sendTransactionalNotice(message, env, (config, msg) => sendWithResend(config, msg, { fetch: fake.fetch }));
+    const deliver = (ctx: Ctx, send: NoticeSender, store = ctx.customers) => deliverPendingNotices({ store, send, resolveEmail: emailOf, siteOrigin: "https://neveshamir.example" });
+    const failedCharge = async (ctx: Ctx) => {
+      const s = await seed(ctx.db.pool);
+      await runSchedule(ctx, rejecting().provider);
+      return s;
+    };
+
+    it("with the switch OFF nothing reaches the provider - not even with a valid key; the notice waits", async () => {
+      await withDb(async (ctx) => {
+        await failedCharge(ctx);
+        const fake = fakeResend();
+        for (const env of [{ RESEND_API_KEY: KEY }, { ...ON, EMAIL_NOTICES_ENABLED: "false" }, { ...ON, RESEND_FROM_EMAIL: "x@gmail.com" }]) {
+          expect(await deliver(ctx, via(fake, env))).toMatchObject({ claimed: 1, sent: 0, skipped: 1 });
+        }
+        expect(fake.requests).toHaveLength(0);
+        expect(await one(ctx, "select status, last_result from public.billing_notices")).toMatchObject({ status: "pending", last_result: "skipped" });
+      });
+    });
+
+    it("with the switch ON: ONE request - the key only in the header, the verified sender, the owner as the recipient, the notice's own idempotency key - and the row is 'sent'", async () => {
+      await withDb(async (ctx) => {
+        const s = await failedCharge(ctx);
+        const fake = fakeResend();
+        expect(await deliver(ctx, via(fake, ON))).toMatchObject({ claimed: 1, sent: 1, failed: 0 });
+        expect(fake.requests).toHaveLength(1);
+        const [request] = fake.requests;
+        const notice = await one(ctx, "select * from public.billing_notices");
+        expect(request.url).toBe("https://api.resend.com/emails");
+        expect(request.headers.Authorization).toBe(`Bearer ${KEY}`);
+        expect(request.headers["Idempotency-Key"]).toBe(`billing-notice/${notice.id}`);
+        expect(request.body.from).toBe("נווה שמיר <no-reply@updates.neveshamir.co.il>");
+        expect(request.body.to).toEqual([`${s.user}@example.test`]);
+        expect(request.body.subject).toContain("לא הצליח");
+        expect(request.body.text).toContain("https://neveshamir.example/business/dashboard/subscription");
+        expect(JSON.stringify(request.body)).not.toContain(KEY);
+        expect(notice).toMatchObject({ status: "sent", attempts: 1, last_result: "sent" });
+        expect(JSON.stringify(notice)).not.toContain(KEY);
+        expect(fake.delivered).toHaveLength(1);
+        expect((await deliver(ctx, via(fake, ON))).claimed).toBe(0); // nothing left to send
+      });
+    });
+
+    it("a crash AFTER the provider accepted and BEFORE the row was marked: the lease hands the notice out again, and Resend's idempotency key absorbs the repeat (inside 24 hours)", async () => {
+      await withDb(async (ctx) => {
+        await failedCharge(ctx);
+        const fake = fakeResend();
+        const crashing = { ...ctx.customers, finishNotice: async () => { throw new Error("the process died"); } };
+        expect((await deliver(ctx, via(fake, ON), crashing)).errored).toBe(true);
+        expect(fake.delivered).toHaveLength(1);
+        expect((await one(ctx, "select status from public.billing_notices")).status).toBe("sending");
+
+        await ctx.db.pool.query("update public.billing_notices set claimed_at = now() - interval '1 hour'"); // the 15-minute lease passed
+        expect(await deliver(ctx, via(fake, ON))).toMatchObject({ claimed: 1, sent: 1 });
+        expect(fake.requests).toHaveLength(2); // asked twice ...
+        expect(fake.delivered).toHaveLength(1); // ... delivered once
+        expect((await one(ctx, "select status from public.billing_notices")).status).toBe("sent");
+      });
+    });
+
+    it("THE LIMIT: after Resend's 24-hour window the same repeat is delivered a SECOND time - delivery is at-least-once, not exactly-once", async () => {
+      await withDb(async (ctx) => {
+        await failedCharge(ctx);
+        const fake = fakeResend();
+        const crashing = { ...ctx.customers, finishNotice: async () => { throw new Error("the process died"); } };
+        await deliver(ctx, via(fake, ON), crashing);
+        expect(fake.delivered).toHaveLength(1);
+        await ctx.db.pool.query("update public.billing_notices set claimed_at = now() - interval '2 days'");
+        fake.advance(25 * 60 * 60 * 1000); // the key is forgotten
+        await deliver(ctx, via(fake, ON));
+        expect(fake.delivered).toHaveLength(2);
+      });
+    });
+
+    it("a repeat whose message CHANGED (409 invalid_idempotent_request) is not sent: the row stays unsent, with a reason, and is not delivered a second time", async () => {
+      await withDb(async (ctx) => {
+        const s = await failedCharge(ctx);
+        const fake = fakeResend();
+        const crashing = { ...ctx.customers, finishNotice: async () => { throw new Error("the process died"); } };
+        await deliver(ctx, via(fake, ON), crashing);
+        await ctx.db.pool.query("update public.business_registrations set business_name = 'שם אחר לגמרי' where id = $1", [s.reg]);
+        await ctx.db.pool.query("update public.billing_notices set claimed_at = now() - interval '1 hour'");
+        expect(await deliver(ctx, via(fake, ON))).toMatchObject({ claimed: 1, sent: 0, failed: 1 });
+        const notice = await one(ctx, "select status, attempts, last_error from public.billing_notices");
+        expect(notice.status).toBe("pending");
+        expect(notice.last_error).toMatch(/different message/);
+        expect(fake.delivered).toHaveLength(1);
+      });
+    });
+
+    it("a provider refusal (the sender's domain is not verified at Resend) is a failure, never 'sent'; it is retried later and stops after five", async () => {
+      await withDb(async (ctx) => {
+        await failedCharge(ctx);
+        const fake = fakeResend();
+        fake.state.domainVerified = false;
+        for (let i = 1; i <= 5; i += 1) {
+          expect(await deliver(ctx, via(fake, ON))).toMatchObject({ claimed: 1, sent: 0, failed: 1 });
+          expect((await one(ctx, "select attempts from public.billing_notices")).attempts).toBe(i);
+        }
+        expect(await one(ctx, "select status, last_error from public.billing_notices")).toMatchObject({ status: "failed" });
+        expect((await deliver(ctx, via(fake, ON))).claimed).toBe(0);
+        expect(fake.delivered).toHaveLength(0);
       });
     });
   });

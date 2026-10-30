@@ -328,7 +328,8 @@ describe.skipIf(!enabled)("billing foundation (isolated Postgres)", () => {
         const canceling = await seed(client, { endsInDays: -2 });
         await client.query("update public.business_subscriptions set cancel_at_period_end = true where id = $1", [canceling.sub]);
         const open = await seed(client, { endsInDays: -10 });
-        const claimed = await claim(client, open.sub, { due: day(-10), start: day(-10), end: day(20) });
+        const tenDaysAgo = day(-10); // ONE clock read: a due date and a period start read separately differ by a millisecond now and then
+        const claimed = await claim(client, open.sub, { due: tenDaysAgo, start: tenDaysAgo, end: day(20) });
         const payme = await seed(client, { provider: "payme", endsInDays: -2 });
         const cardLess = await seed(client, { provider: null, endsInDays: -1 });
         await client.query("select public.expire_due_trials()");

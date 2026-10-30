@@ -5,8 +5,16 @@
  * Rules (the owner's):
  *  - the API key is used only in the Authorization header; it is never logged, never returned, never part of an error text;
  *  - the sender must be an address on the VERIFIED domain (exact match, so "evil.updates.neveshamir.co.il" or a look-alike never passes);
- *  - nothing is "sent" unless Resend answered with an id. A network failure or a timeout is reported as failed - and because the
- *    request carries an Idempotency-Key, repeating it later cannot deliver a second copy.
+ *  - nothing is "sent" unless Resend answered with an id. A network failure or a timeout is reported as failed (retryable).
+ *
+ * What the Idempotency-Key does and does NOT promise (Resend's documentation, https://resend.com/docs/dashboard/emails/idempotency-keys):
+ *  - keys are kept for 24 HOURS only. Within that window the same key with the SAME payload returns the original answer (the email id)
+ *    and sends nothing again. After 24 hours the key is forgotten and a repeat DELIVERS A SECOND COPY - there is no protection beyond it;
+ *  - the same key with a DIFFERENT payload fails with 409 invalid_idempotent_request (nothing is sent; repeating cannot help);
+ *  - a request with a key whose first request is still running fails with 409 concurrent_idempotent_requests (nothing is sent; later it is safe);
+ *  - a key must be 1-256 characters, else 400 invalid_idempotency_key; keys exist only on the send endpoints.
+ * So a repeat is safe only while it happens inside the 24-hour window with an unchanged message. The notice outbox repeats within minutes
+ * (a 15-minute lease), far inside the window; anything that would repeat a send later than that (a manual re-queue after a day) can duplicate.
  */
 
 import { createHash } from "node:crypto";
@@ -83,9 +91,14 @@ export async function sendWithResend(config: ResendConfig, message: ResendMessag
     const record = body && typeof body === "object" ? (body as Record<string, unknown>) : {};
     if (response.ok && typeof record.id === "string" && record.id.length > 0) return { status: "sent", id: record.id };
     const reason = typeof record.message === "string" ? record.message : `HTTP ${response.status}`;
+    if (response.status === 409 && record.name === "invalid_idempotent_request") {
+      // The same key was used with a different message: Resend refuses to send. Whether the first one went out is not known here, so it is NOT sent again under a new key.
+      return { status: "failed", error: scrub("This idempotency key was already used with a different message: nothing was sent now. Check Resend before sending it again.", config.apiKey), retryable: false };
+    }
+    if (response.status === 409 && record.name === "concurrent_idempotent_requests") return { status: "failed", error: "Another request with the same idempotency key is still in progress.", retryable: true };
     return { status: "failed", error: scrub(reason, config.apiKey), retryable: response.status === 429 || response.status >= 500 };
   } catch (error) {
-    // A timeout or a network error: whether Resend received it is not known. The idempotency key makes a later repeat safe.
+    // A timeout or a network error: whether Resend received it is not known. A repeat with the same key and message is deduplicated only inside Resend's 24-hour window.
     return { status: "failed", error: scrub(error instanceof Error && error.name === "AbortError" ? "The request timed out." : "The request could not be completed.", config.apiKey), retryable: true };
   } finally {
     clearTimeout(timer);

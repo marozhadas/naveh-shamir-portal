@@ -84,6 +84,17 @@ describe("sendWithResend", () => {
     expect(await sendWithResend(config, { to: "a@b.co", subject: "s", text: "t" }, { fetch: async () => ({ ok: false, status: 500, json: async () => { throw new Error("html"); } }) })).toEqual({ status: "failed", error: "HTTP 500", retryable: true });
   });
 
+  it("Resend's two idempotency conflicts: a changed message is NOT retryable and says nothing was sent; a request still in progress is retryable", async () => {
+    const conflict = (name: string) => async () => ({ ok: false, status: 409, json: async () => ({ name, message: "x", statusCode: 409 }) });
+    const changed = await sendWithResend(config, { to: "a@b.co", subject: "s", text: "t", idempotencyKey: "k" }, { fetch: conflict("invalid_idempotent_request") });
+    expect(changed).toMatchObject({ status: "failed", retryable: false });
+    expect(changed.status === "failed" && changed.error).toMatch(/different message: nothing was sent now/);
+    const running = await sendWithResend(config, { to: "a@b.co", subject: "s", text: "t", idempotencyKey: "k" }, { fetch: conflict("concurrent_idempotent_requests") });
+    expect(running).toMatchObject({ status: "failed", retryable: true });
+    // any other 409 is an ordinary, non-retryable failure
+    expect(await sendWithResend(config, { to: "a@b.co", subject: "s", text: "t" }, { fetch: conflict("something_else") })).toMatchObject({ status: "failed", retryable: false });
+  });
+
   it("a network error or a timeout is a retryable failure and leaks nothing", async () => {
     const boom = await sendWithResend(config, { to: "a@b.co", subject: "s", text: "t" }, { fetch: async () => { throw new Error(`socket hang up ${KEY}`); } });
     expect(boom).toEqual({ status: "failed", error: "The request could not be completed.", retryable: true });

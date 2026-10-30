@@ -34,8 +34,10 @@ describe("the Resend connection", () => {
     }
     const transport = read("src", "lib", "email", "resend-transport.ts");
     // the key appears only in the Authorization header and in the scrubber
-    expect(transport.match(/apiKey/g)?.length).toBeLessThanOrEqual(8);
     expect(transport).toMatch(/Authorization: `Bearer \$\{config\.apiKey\}`/);
+    // every other use of the key is as the argument of the scrubber that removes it from texts
+    const rest = transport.replace(/Authorization: `Bearer \$\{config\.apiKey\}`/, "").replace(/scrub\([^;]*?config\.apiKey\)/g, "");
+    expect(rest).not.toMatch(/config\.apiKey/);
     expect(transport).not.toMatch(/process\.env/);
   });
 
