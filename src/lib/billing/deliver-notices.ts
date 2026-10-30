@@ -10,7 +10,8 @@ import type { NoticeStore } from "./customer-store";
  */
 
 export type NoticeSendResult = { status: "sent" | "failed" | "skipped"; error?: string };
-export type NoticeSender = (message: { to: string; subject: string; text: string }) => Promise<NoticeSendResult>;
+/** idempotencyKey: one per notice, so that a send repeated after a crash or a timeout cannot deliver a second copy. */
+export type NoticeSender = (message: { to: string; subject: string; text: string; idempotencyKey: string }) => Promise<NoticeSendResult>;
 
 export type NoticeReport = { queued: number; claimed: number; sent: number; failed: number; skipped: number; errored: boolean };
 
@@ -28,7 +29,7 @@ export async function deliverPendingNotices(deps: { store: NoticeStore; send: No
           result = { status: "failed", error: "The owner has no email address." };
         } else {
           const rendered = renderBillingNotice({ kind: notice.kind, businessName: notice.businessName, payload: notice.payload, siteOrigin: deps.siteOrigin });
-          result = await deps.send({ to, subject: rendered.subject, text: rendered.text });
+          result = await deps.send({ to, subject: rendered.subject, text: rendered.text, idempotencyKey: `billing-notice/${notice.id}` });
         }
       } catch (error) {
         result = { status: "failed", error: error instanceof Error ? error.message : "unknown error" };

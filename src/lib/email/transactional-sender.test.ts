@@ -1,0 +1,44 @@
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("server-only", () => ({}));
+
+const { sendTransactionalNotice, isEmailNoticesEnabled } = await import("./transactional-sender");
+type Send = Parameters<typeof sendTransactionalNotice>[2];
+
+const KEY = "re_" + "B".repeat(33);
+const message = { to: "owner@example.com", subject: "s", text: "t", idempotencyKey: "billing-notice/1" };
+
+describe("the customer notice sender: the key alone starts nothing", () => {
+  it("is off unless EMAIL_NOTICES_ENABLED is exactly 'true' - a valid key does not matter", async () => {
+    for (const value of [undefined, "", "false", "TRUE", "1", "yes", " true"]) {
+      const send = vi.fn() as unknown as Send;
+      const result = await sendTransactionalNotice(message, { RESEND_API_KEY: KEY, EMAIL_NOTICES_ENABLED: value }, send);
+      expect(result.status, String(value)).toBe("skipped");
+      expect(send).not.toHaveBeenCalled();
+    }
+    expect(isEmailNoticesEnabled({ EMAIL_NOTICES_ENABLED: "true" })).toBe(true);
+  });
+
+  it("switched on but not configured (no key, a sender off the verified domain): skipped with the reasons, nothing sent, the key is not repeated", async () => {
+    const send = vi.fn() as unknown as Send;
+    const none = await sendTransactionalNotice(message, { EMAIL_NOTICES_ENABLED: "true" }, send);
+    expect(none.status).toBe("skipped");
+    expect(none.error).toContain("RESEND_API_KEY is missing");
+    const wrongSender = await sendTransactionalNotice(message, { EMAIL_NOTICES_ENABLED: "true", RESEND_API_KEY: KEY, RESEND_FROM_EMAIL: "x@gmail.com" }, send);
+    expect(wrongSender.status).toBe("skipped");
+    expect(wrongSender.error).toContain("verified domain");
+    expect(JSON.stringify([none, wrongSender])).not.toContain(KEY);
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("switched on and configured: one send with the notice's own idempotency key; 'sent' only when Resend confirmed", async () => {
+    const send = vi.fn(async () => ({ status: "sent" as const, id: "msg_1" })) as unknown as Send;
+    const result = await sendTransactionalNotice(message, { EMAIL_NOTICES_ENABLED: "true", RESEND_API_KEY: KEY }, send);
+    expect(result).toEqual({ status: "sent" });
+    expect(send).toHaveBeenCalledTimes(1);
+    expect((send as unknown as { mock: { calls: unknown[][] } }).mock.calls[0][1]).toEqual(message);
+
+    const failing = vi.fn(async () => ({ status: "failed" as const, error: "The domain is not verified", retryable: false })) as unknown as Send;
+    expect(await sendTransactionalNotice(message, { EMAIL_NOTICES_ENABLED: "true", RESEND_API_KEY: KEY }, failing)).toEqual({ status: "failed", error: "The domain is not verified" });
+  });
+});
