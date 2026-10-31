@@ -2,7 +2,7 @@ import "server-only";
 import { getPaymentProvider } from "@/lib/payments/get-payment-provider";
 import { getSumitConfig } from "@/lib/sumit/config";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin-client";
-import { sendTransactionalNotice } from "@/lib/email/transactional-sender";
+import { noticesPerRun, sendTransactionalNotice } from "@/lib/email/transactional-sender";
 import { getSiteOrigin } from "@/utils/site-origin";
 import { createSupabaseBillingStore } from "./supabase-billing-store";
 import { createSupabaseCustomerStore } from "./supabase-customer-store";
@@ -27,6 +27,7 @@ export function productionEndpointDeps(): EndpointDeps {
       store: createSupabaseCustomerStore(),
       siteOrigin: getSiteOrigin(),
       send: (message) => sendTransactionalNotice(message),
+      limit: noticesPerRun(process.env),
       resolveEmail: async (ownerId) => {
         const { data } = await createAdminSupabaseClient().auth.admin.getUserById(ownerId);
         return data.user?.email ?? null;

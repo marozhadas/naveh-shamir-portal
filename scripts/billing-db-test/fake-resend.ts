@@ -24,7 +24,7 @@ export function fakeResend(options: { verifiedDomain?: string; apiKey?: string; 
   const keys = new Map<string, { hash: string; id: string; at: number }>();
   const running = new Set<string>();
   /** loseResponse: the email IS accepted and delivered, but the answer never reaches the caller (a network failure / timeout). serverError: a 503 before anything is accepted. */
-  const state = { delayMs: options.delayMs ?? 0, domainVerified: true, loseResponse: false, serverError: false };
+  const state = { delayMs: options.delayMs ?? 0, domainVerified: true, loseResponse: false, serverError: false, fail: null as null | { status: number; name: string; message: string } };
 
   const reply = (status: number, body: unknown) => ({ ok: status >= 200 && status < 300, status, json: async () => body });
 
@@ -49,6 +49,7 @@ export function fakeResend(options: { verifiedDomain?: string; apiKey?: string; 
       if (state.delayMs > 0) await new Promise((resolve) => setTimeout(resolve, state.delayMs));
       const sender = body.from.slice(body.from.lastIndexOf("@") + 1).replace(/>$/, "").toLowerCase();
       if (!state.domainVerified || sender !== verifiedDomain) return reply(403, { name: "validation_error", message: `The ${sender} domain is not verified.`, statusCode: 403 });
+      if (state.fail) return reply(state.fail.status, { name: state.fail.name, message: state.fail.message, statusCode: state.fail.status });
       if (state.serverError) return reply(503, { name: "application_error", message: "Internal server error", statusCode: 503 });
       const id = `email_${delivered.length + 1}`;
       delivered.push({ ...body, id });

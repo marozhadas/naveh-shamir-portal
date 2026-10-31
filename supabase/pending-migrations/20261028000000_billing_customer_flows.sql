@@ -307,7 +307,12 @@ begin
    where n.status = 'pending' and n.last_result = 'uncertain' and n.first_request_at is not null and n.first_request_at < now() - interval '23 hours';
   return query
   with picked as (
-    select n.id from public.billing_notices n where n.status = 'pending' order by n.created_at asc limit p_limit for update skip locked
+    -- only notices of businesses in scope: while the pilot switch is on, a notice of a business that is not flagged for billing tests is never handed out
+    select n.id from public.billing_notices n
+      join public.business_registrations r on r.id = n.business_registration_id
+     where n.status = 'pending'
+       and (not coalesce((select st.pilot_only from public.billing_settings st limit 1), true) or coalesce(r.billing_test_enabled, false))
+     order by n.created_at asc limit p_limit for update of n skip locked
   ), marked as (
     update public.billing_notices n set status = 'sending', claimed_at = now(), first_request_at = coalesce(n.first_request_at, now()) from picked where n.id = picked.id returning n.*
   )
@@ -318,9 +323,11 @@ end;
 $function$;
 
 -- sent: an email provider CONFIRMED it.
--- failed: the provider answered with a definite refusal (nothing was accepted): back to pending, and after 5 such answers it stops (failed).
+-- failed: the provider refused THIS message for good (a 4xx that repeating cannot fix, for example an invalid address): the notice stops at once (failed)
+--         and a person fixes the cause - a repeat would only repeat the refusal.
 -- uncertain: no answer, or a server error (the provider may have accepted it): back to pending - safe to repeat inside 24 hours - and after 5 it stops (uncertain, a person decides).
--- skipped: no transport is connected - NOTHING was sent, so it stays pending and is not counted as an attempt.
+-- skipped: nothing was sent and nothing is held against the notice (no transport, a switch off, a recipient not allowed, a configuration problem or a
+--          rate limit that stopped the run) - it stays pending and is not counted as an attempt. If no request was made at all, the hand-out is forgotten.
 create function public.finish_notice(p_id uuid, p_result text, p_error text default null) returns void
 language plpgsql
 security definer
@@ -337,7 +344,7 @@ begin
   if p_result = 'sent' then
     update public.billing_notices set status = 'sent', sent_at = now(), attempts = attempts + 1, last_result = 'sent', last_error = null where id = p_id;
   elsif p_result = 'failed' then
-    update public.billing_notices set status = case when attempts + 1 >= 5 then 'failed' else 'pending' end, attempts = attempts + 1, last_result = 'failed', last_error = left(p_error, 300) where id = p_id;
+    update public.billing_notices set status = 'failed', attempts = attempts + 1, last_result = 'failed', last_error = left(p_error, 300) where id = p_id;
   elsif p_result = 'uncertain' then
     update public.billing_notices
        set status = case when attempts + 1 >= 5 then 'uncertain' else 'pending' end,
@@ -345,7 +352,9 @@ begin
            attempts = attempts + 1, last_result = 'uncertain', last_error = left(p_error, 300)
      where id = p_id;
   else
-    update public.billing_notices set status = 'pending', last_result = 'skipped', last_error = left(p_error, 300) where id = p_id;
+    update public.billing_notices set status = 'pending', last_result = 'skipped', last_error = left(p_error, 300),
+           first_request_at = case when last_result = 'uncertain' then first_request_at else null end
+     where id = p_id;
   end if;
 end;
 $function$;

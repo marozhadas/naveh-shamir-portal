@@ -196,6 +196,84 @@ describe.skipIf(!enabled)("the charge runner against a real local Postgres and a
     });
   });
 
+  describe("the first-charge window alert: the admin is told when a trial the runner owned expires and no charge request was ever sent", () => {
+    const events = (ctx: Ctx) => rowsOf(ctx, "select provider_event_id, event_type, status, subscription_id, error from public.billing_events where event_type = 'trial-expired-without-charge' order by received_at");
+
+    it("inside the window nothing expires and nothing is raised; when the window ends the trial expires AND one attention item appears - once, however often the job runs", async () => {
+      await withDb(async (ctx) => {
+        const s = await seed(ctx.db.pool, { endsInDays: -2 });
+        await ctx.db.pool.query("select public.expire_due_trials()");
+        expect((await subOf(ctx, s.sub)).status).toBe("trialing"); // 2 days after the end, window 3
+        expect(await events(ctx)).toEqual([]);
+
+        await ctx.db.pool.query("update public.billing_settings set first_charge_window_days = 1");
+        await ctx.db.pool.query("select public.expire_due_trials()");
+        expect((await subOf(ctx, s.sub)).status).toBe("expired");
+        const raised = await events(ctx);
+        expect(raised).toHaveLength(1);
+        expect(raised[0]).toMatchObject({ provider_event_id: `trial-expired-no-charge:${s.sub}`, status: "failed", subscription_id: s.sub });
+        expect(raised[0].error).toMatch(/no charge request was ever sent/);
+        await ctx.db.pool.query("select public.expire_due_trials()");
+        expect(await events(ctx)).toHaveLength(1);
+        expect((await one(ctx, "select summary from public.billing_events where event_type = 'trial-expired-without-charge'")).summary).toMatchObject({ windowDays: 1 });
+      });
+    });
+
+    it("a trial that was only CLAIMED (the request was never marked as sent) still counts as 'no request was sent': it raises the alert once its hold is over", async () => {
+      await withDb(async (ctx) => {
+        const s = await seed(ctx.db.pool, { endsInDays: -20 });
+        const claim = await ctx.store.claim({ subscriptionId: s.sub, runId: cryptoRandomUuid(), environment: "test", cycleIndex: 0, kind: "charge", amountAgorot: 3900, ...dueWindow(), periodEnd: new Date(Date.now() + 29 * 86_400_000), mode: "capture", afterCustomerConfirmation: false });
+        expect(claim.attemptId).not.toBeNull();
+        await ctx.db.pool.query("update public.billing_charge_attempts set claimed_at = now() - interval '2 days' where subscription_id = $1", [s.sub]);
+        await ctx.db.pool.query("select public.expire_due_trials()");
+        expect((await subOf(ctx, s.sub)).status).toBe("trialing"); // held: we may have been paid
+        expect(await events(ctx)).toEqual([]);
+        await ctx.db.pool.query("update public.billing_charge_attempts set claimed_at = now() - interval '8 days' where subscription_id = $1", [s.sub]);
+        await ctx.db.pool.query("select public.expire_due_trials()");
+        expect((await subOf(ctx, s.sub)).status).toBe("expired");
+        expect(await events(ctx)).toHaveLength(1);
+      });
+    });
+
+    it("NO alert when a request WAS sent (an uncertain charge is the admin's open item already), and none for what the runner never owned: PayMe, card-less, outside the pilot, canceling, billing off", async () => {
+      await withDb(async (ctx) => {
+        const sent = await seed(ctx.db.pool, { endsInDays: -20 });
+        const first = await ctx.store.claim({ subscriptionId: sent.sub, runId: cryptoRandomUuid(), environment: "test", cycleIndex: 0, kind: "charge", amountAgorot: 3900, ...dueWindow(), periodEnd: new Date(Date.now() + 29 * 86_400_000), mode: "capture", afterCustomerConfirmation: false });
+        await ctx.store.markRequestSent(first.attemptId as string);
+        await ctx.db.pool.query("select * from public.finish_charge_attempt($1, 'uncertain', null, null, 'timeout', 'no answer')", [first.attemptId]);
+        await ctx.db.pool.query("update public.billing_charge_attempts set claimed_at = now() - interval '8 days' where subscription_id = $1", [sent.sub]);
+
+        const payme = await seed(ctx.db.pool, { provider: "payme", endsInDays: -20 });
+        const cardLess = await seed(ctx.db.pool, { provider: null, endsInDays: -20 });
+        const outsidePilot = await seed(ctx.db.pool, { billingTest: false, endsInDays: -20 });
+        const canceling = await seed(ctx.db.pool, { endsInDays: -20 });
+        await ctx.db.pool.query("update public.business_subscriptions set cancel_at_period_end = true where id = $1", [canceling.sub]);
+        const noCard = await seed(ctx.db.pool, { card: false, endsInDays: -20 });
+        await ctx.db.pool.query("select public.expire_due_trials()");
+
+        for (const x of [sent, payme, cardLess, outsidePilot, canceling, noCard]) expect((await subOf(ctx, x.sub)).status, "expired as before").toBe("expired");
+        expect(await events(ctx)).toEqual([]);
+      });
+
+      await withDb(async (ctx) => {
+        const s = await seed(ctx.db.pool, { endsInDays: -20 });
+        await ctx.db.pool.query("select public.expire_due_trials()");
+        expect((await subOf(ctx, s.sub)).status).toBe("expired");
+        expect(await events(ctx)).toEqual([]); // billing is OFF: the job behaves exactly as it always did
+      }, "");
+    });
+
+    it("the alert shows up in the admin's attention list (billing_events, provider sumit, status failed) and the two flags of the item are idempotent per subscription", async () => {
+      await withDb(async (ctx) => {
+        const a = await seed(ctx.db.pool, { endsInDays: -20 });
+        const b = await seed(ctx.db.pool, { endsInDays: -20 });
+        await ctx.db.pool.query("select public.expire_due_trials()");
+        const rows = await rowsOf(ctx, "select subscription_id from public.billing_events where provider = 'sumit' and status = 'failed' and event_type = 'trial-expired-without-charge'");
+        expect(rows.map((row) => row.subscription_id).sort()).toEqual([a.sub, b.sub].sort());
+      });
+    });
+  });
+
   describe("a dry run (authorise-only) can never pay, create revenue or activate anything", () => {
     it("a dry-run attempt is recorded as authorised and NOTHING else changes - and it is not re-authorised on every run", async () => {
       await withDb(async (ctx) => {

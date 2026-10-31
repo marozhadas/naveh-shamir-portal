@@ -59,12 +59,31 @@ export function readResendConfig(env: { RESEND_API_KEY?: string; RESEND_FROM_EMA
 export const formatFrom = (config: Pick<ResendConfig, "fromEmail" | "fromName">): string => `${config.fromName} <${config.fromEmail}>`;
 
 export type ResendMessage = { to: string; subject: string; text: string; idempotencyKey?: string };
+
 /**
- * failed + outcomeUnknown=false: the provider definitely did NOT accept it (our own refusal before the request, or a 4xx answer).
- * failed + outcomeUnknown=true: no answer (network, timeout), a server error (5xx) or an idempotency conflict - the provider MAY have
- * accepted it, and a repeat is safe only inside its 24-hour idempotency window.
+ * What kind of failure it was - this decides what is worth doing next (Resend's documented errors: https://resend.com/docs/api-reference/errors):
+ *  - "invalid-message": THIS message, as it is, will not be accepted (400 / 413 / 422 and any other 4xx we do not know; also our own refusal
+ *    before a request: a bad recipient, an empty text). Repeating it is pointless: the notice stops (failed) and a person fixes the cause;
+ *  - "configuration": the key, the permission, the sender's domain or the URL (401 / 403 / 404 / 405; a bad idempotency key is our own bug).
+ *    EVERY message would fail the same way: the run stops, nothing is counted against the notice, and a later run tries again once it is fixed;
+ *  - "throttled": 429 (rate limit or quota). The run stops and a later run tries again; nothing is counted against the notice;
+ *  - "outcome-unknown": no answer (network, timeout), a server error (5xx), or an idempotency conflict / locked resource (409). The provider
+ *    MAY have accepted it: a repeat is safe only inside its 24-hour idempotency window (the database stops repeating after 23 hours).
  */
-export type ResendResult = { status: "sent"; id: string } | { status: "failed"; error: string; retryable: boolean; outcomeUnknown: boolean };
+export type FailureKind = "invalid-message" | "configuration" | "throttled" | "outcome-unknown";
+export type ResendResult = { status: "sent"; id: string } | { status: "failed"; error: string; kind: FailureKind; retryable: boolean; outcomeUnknown: boolean };
+
+/** retryable: could the SAME request succeed later without a change? (An idempotency conflict is outcome-unknown but not retryable: the same key with this message is refused again.) */
+const failed = (error: string, kind: FailureKind, retryable = kind === "throttled" || kind === "outcome-unknown"): ResendResult => ({ status: "failed", error, kind, retryable, outcomeUnknown: kind === "outcome-unknown" });
+
+/** The kind of an HTTP answer that was not a success. */
+export function classifyHttpFailure(status: number, name: unknown): FailureKind {
+  if (name === "invalid_idempotency_key") return "configuration"; // the key is built by us: a bug, not this notice's fault
+  if (status === 409 || status >= 500) return "outcome-unknown";
+  if (status === 429) return "throttled";
+  if (status === 401 || status === 403 || status === 404 || status === 405) return "configuration";
+  return "invalid-message";
+}
 
 type FetchLike = (url: string, init: { method: string; headers: Record<string, string>; body: string; signal: AbortSignal }) => Promise<{ ok: boolean; status: number; json: () => Promise<unknown> }>;
 
@@ -72,11 +91,11 @@ const scrub = (text: string, key: string) => (key ? text.split(key).join("[key]"
 
 export async function sendWithResend(config: ResendConfig, message: ResendMessage, deps: { fetch?: FetchLike; timeoutMs?: number } = {}): Promise<ResendResult> {
   // Refused before anything leaves: a malformed recipient, or a header-injection attempt in the subject.
-  if (!isPlausibleEmail(message.to)) return { status: "failed", error: "The recipient address is not valid.", retryable: false, outcomeUnknown: false };
-  if (/[\r\n]/.test(message.subject) || !message.subject.trim()) return { status: "failed", error: "The subject is empty or contains a line break.", retryable: false, outcomeUnknown: false };
-  if (!message.text.trim()) return { status: "failed", error: "The message is empty.", retryable: false, outcomeUnknown: false };
+  if (!isPlausibleEmail(message.to)) return failed("The recipient address is not valid.", "invalid-message");
+  if (/[\r\n]/.test(message.subject) || !message.subject.trim()) return failed("The subject is empty or contains a line break.", "invalid-message");
+  if (!message.text.trim()) return failed("The message is empty.", "invalid-message");
   if (message.idempotencyKey !== undefined && (message.idempotencyKey.length === 0 || message.idempotencyKey.length > 256 || /[\r\n]/.test(message.idempotencyKey))) {
-    return { status: "failed", error: "The idempotency key is not valid.", retryable: false, outcomeUnknown: false };
+    return failed("The idempotency key is not valid.", "configuration");
   }
 
   const headers: Record<string, string> = { Authorization: `Bearer ${config.apiKey}`, "Content-Type": "application/json" };
@@ -98,13 +117,13 @@ export async function sendWithResend(config: ResendConfig, message: ResendMessag
     const reason = typeof record.message === "string" ? record.message : `HTTP ${response.status}`;
     if (response.status === 409 && record.name === "invalid_idempotent_request") {
       // The same key was used with a different message: Resend refuses to send. Whether the first one went out is not known here, so it is NOT sent again under a new key.
-      return { status: "failed", error: scrub("This idempotency key was already used with a different message: nothing was sent now. Check Resend before sending it again.", config.apiKey), retryable: false, outcomeUnknown: true };
+      return failed("This idempotency key was already used with a different message: nothing was sent now. Check Resend before sending it again.", "outcome-unknown", false);
     }
-    if (response.status === 409 && record.name === "concurrent_idempotent_requests") return { status: "failed", error: "Another request with the same idempotency key is still in progress.", retryable: true, outcomeUnknown: true };
-    return { status: "failed", error: scrub(reason, config.apiKey), retryable: response.status === 429 || response.status >= 500, outcomeUnknown: response.status >= 500 };
+    if (response.status === 409 && record.name === "concurrent_idempotent_requests") return failed("Another request with the same idempotency key is still in progress.", "outcome-unknown");
+    return failed(scrub(reason, config.apiKey), classifyHttpFailure(response.status, record.name));
   } catch (error) {
     // A timeout or a network error: whether Resend received it is not known. A repeat with the same key and message is deduplicated only inside Resend's 24-hour window.
-    return { status: "failed", error: scrub(error instanceof Error && error.name === "AbortError" ? "The request timed out." : "The request could not be completed.", config.apiKey), retryable: true, outcomeUnknown: true };
+    return failed(scrub(error instanceof Error && error.name === "AbortError" ? "The request timed out." : "The request could not be completed.", config.apiKey), "outcome-unknown");
   } finally {
     clearTimeout(timer);
   }

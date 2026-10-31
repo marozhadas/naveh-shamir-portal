@@ -492,7 +492,25 @@ begin
         ),
         false
       )
-    returning s.business_registration_id
+    returning s.id as subscription_id, s.business_registration_id,
+      -- was this trial in the charge runner's hands (billing on, SUMIT, not canceling, approved, in scope, a card)? Then its window just ran out.
+      (v_on
+        and s.payment_provider is not distinct from 'sumit'
+        and s.cancel_at_period_end is not true
+        and exists (select 1 from public.business_registrations r where r.id = s.business_registration_id and r.status = 'approved' and (not v_pilot_only or r.billing_test_enabled))
+        and exists (select 1 from public.billing_payment_methods m where m.business_registration_id = s.business_registration_id and m.provider = 'sumit' and m.provider_customer_id ~ '^[0-9]{1,15}$')
+      ) as runner_owned
+  ), alert as (
+    -- the admin is told, once per subscription, when a trial the runner owned expired and NO charge request was ever sent for it
+    insert into public.billing_events (provider, provider_event_id, event_type, business_registration_id, subscription_id, status, error, summary)
+    select 'sumit', 'trial-expired-no-charge:' || u.subscription_id::text, 'trial-expired-without-charge', u.business_registration_id, u.subscription_id, 'failed',
+           'The first-charge window ended: the trial expired and no charge request was ever sent for it.',
+           jsonb_build_object('windowDays', v_window)
+      from updated u
+     where u.runner_owned
+       and not exists (select 1 from public.billing_charge_attempts a where a.subscription_id = u.subscription_id and a.request_sent_at is not null)
+    on conflict (provider, provider_event_id) do nothing
+    returning 1
   ), reset_active_plan as (
     update public.business_registrations
     set active_plan_id = 'basic'

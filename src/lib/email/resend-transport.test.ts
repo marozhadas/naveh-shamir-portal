@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { approvalCode, buildTestMessage, DEFAULT_VERIFIED_DOMAIN, formatFrom, isApproved, readResendConfig, sendWithResend, type ResendConfig } from "./resend-transport";
+import { approvalCode, buildTestMessage, classifyHttpFailure, DEFAULT_VERIFIED_DOMAIN, formatFrom, isApproved, readResendConfig, sendWithResend, type ResendConfig } from "./resend-transport";
 
 /** No test here touches the network: Resend is always a function handed in. */
 const KEY = "re_" + "A".repeat(33);
@@ -77,13 +77,13 @@ describe("sendWithResend", () => {
   it("a rejection is a failure that carries Resend's message but never the key; 429 and 5xx are marked retryable, 4xx not", async () => {
     const reply = (status: number, message: string) => async () => ({ ok: false, status, json: async () => ({ message }) });
     const invalid = await sendWithResend(config, { to: "a@b.co", subject: "s", text: "t" }, { fetch: reply(422, `The domain is not verified ${KEY}`) });
-    expect(invalid).toEqual({ status: "failed", error: "The domain is not verified [key]", retryable: false, outcomeUnknown: false }); // a 4xx: definitely not accepted
+    expect(invalid).toEqual({ status: "failed", error: "The domain is not verified [key]", kind: "invalid-message", retryable: false, outcomeUnknown: false }); // a 422: this message will never be accepted
     expect(JSON.stringify(invalid)).not.toContain(KEY);
     expect(await sendWithResend(config, { to: "a@b.co", subject: "s", text: "t" }, { fetch: reply(429, "rate") })).toMatchObject({ retryable: true });
     expect(await sendWithResend(config, { to: "a@b.co", subject: "s", text: "t" }, { fetch: reply(503, "down") })).toMatchObject({ retryable: true });
     // a server error: the provider MAY have accepted it
-    expect(await sendWithResend(config, { to: "a@b.co", subject: "s", text: "t" }, { fetch: async () => ({ ok: false, status: 500, json: async () => { throw new Error("html"); } }) })).toEqual({ status: "failed", error: "HTTP 500", retryable: true, outcomeUnknown: true });
-    expect(await sendWithResend(config, { to: "a@b.co", subject: "s", text: "t" }, { fetch: reply(429, "rate") })).toMatchObject({ outcomeUnknown: false });
+    expect(await sendWithResend(config, { to: "a@b.co", subject: "s", text: "t" }, { fetch: async () => ({ ok: false, status: 500, json: async () => { throw new Error("html"); } }) })).toEqual({ status: "failed", error: "HTTP 500", kind: "outcome-unknown", retryable: true, outcomeUnknown: true });
+    expect(await sendWithResend(config, { to: "a@b.co", subject: "s", text: "t" }, { fetch: reply(429, "rate") })).toMatchObject({ kind: "throttled", outcomeUnknown: false });
   });
 
   it("Resend's two idempotency conflicts: a changed message is NOT retryable and says nothing was sent; a request still in progress is retryable", async () => {
@@ -93,18 +93,18 @@ describe("sendWithResend", () => {
     expect(changed.status === "failed" && changed.error).toMatch(/different message: nothing was sent now/);
     const running = await sendWithResend(config, { to: "a@b.co", subject: "s", text: "t", idempotencyKey: "k" }, { fetch: conflict("concurrent_idempotent_requests") });
     expect(running).toMatchObject({ status: "failed", retryable: true, outcomeUnknown: true });
-    // any other 409 is an ordinary, non-retryable failure
-    expect(await sendWithResend(config, { to: "a@b.co", subject: "s", text: "t" }, { fetch: conflict("something_else") })).toMatchObject({ status: "failed", retryable: false });
+    // any other 409 (for example a locked resource) may also mean it is being processed: outcome unknown, safe to look again later
+    expect(await sendWithResend(config, { to: "a@b.co", subject: "s", text: "t" }, { fetch: conflict("resource_locked") })).toMatchObject({ status: "failed", kind: "outcome-unknown", retryable: true });
   });
 
   it("a network error or a timeout is a retryable failure and leaks nothing", async () => {
     const boom = await sendWithResend(config, { to: "a@b.co", subject: "s", text: "t" }, { fetch: async () => { throw new Error(`socket hang up ${KEY}`); } });
-    expect(boom).toEqual({ status: "failed", error: "The request could not be completed.", retryable: true, outcomeUnknown: true });
+    expect(boom).toEqual({ status: "failed", error: "The request could not be completed.", kind: "outcome-unknown", retryable: true, outcomeUnknown: true });
     const slow = await sendWithResend(config, { to: "a@b.co", subject: "s", text: "t" }, {
       timeoutMs: 20,
       fetch: (_url, init) => new Promise((_resolve, reject) => init.signal.addEventListener("abort", () => reject(Object.assign(new Error("aborted"), { name: "AbortError" })))),
     });
-    expect(slow).toEqual({ status: "failed", error: "The request timed out.", retryable: true, outcomeUnknown: true });
+    expect(slow).toEqual({ status: "failed", error: "The request timed out.", kind: "outcome-unknown", retryable: true, outcomeUnknown: true });
   });
 
   it("refuses, before any request, a bad recipient, a subject with a line break, an empty message and a bad idempotency key", async () => {
@@ -125,6 +125,26 @@ describe("sendWithResend", () => {
       expect((await sendWithResend(config, message, { fetch: spy })).status).toBe("failed");
     }
     expect(called).toBe(0);
+  });
+});
+
+describe("classifyHttpFailure: which refusals are worth repeating (Resend's documented errors)", () => {
+  it("a 4xx that repeating cannot fix is a PERMANENT failure of this message: 400 validation, 413, 422 (invalid / missing field) and any 4xx we do not know", () => {
+    for (const status of [400, 413, 418, 422, 451]) expect(classifyHttpFailure(status, "x"), String(status)).toBe("invalid-message");
+  });
+
+  it("401 / 403 / 404 / 405 (key, permission, sender domain, URL) are a CONFIGURATION problem that every message would share; a bad idempotency key is our own bug", () => {
+    for (const status of [401, 403, 404, 405]) expect(classifyHttpFailure(status, "x"), String(status)).toBe("configuration");
+    expect(classifyHttpFailure(400, "invalid_idempotency_key")).toBe("configuration");
+  });
+
+  it("429 (rate limit, daily or monthly quota) is THROTTLING: not this message's fault, try again in a later run", () => {
+    expect(classifyHttpFailure(429, "rate_limit_exceeded")).toBe("throttled");
+    expect(classifyHttpFailure(429, "daily_quota_exceeded")).toBe("throttled");
+  });
+
+  it("409 and 5xx leave the outcome UNKNOWN (the provider may have accepted it)", () => {
+    for (const status of [409, 500, 502, 503]) expect(classifyHttpFailure(status, "x"), String(status)).toBe("outcome-unknown");
   });
 });
 

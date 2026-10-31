@@ -276,6 +276,18 @@ describe.skipIf(!enabled)("the customer flows against a real local Postgres and 
       });
     });
 
+    it("OUTSIDE THE PILOT nothing can be confirmed or claimed - whatever the application passes: a business that is not flagged for billing tests is out of reach of the whole recovery", async () => {
+      await withDb(async (ctx) => {
+        const s = await prepared(ctx);
+        await ctx.db.pool.query("update public.business_registrations set billing_test_enabled = false where id = $1", [s.reg]);
+        expect((await ctx.customers.recordConfirmation(s.reg, s.user, 3900)).refusedReason).toBe("not-in-pilot");
+        expect((await s.claim()).refusedReason).toBe("not-in-pilot");
+        // and the scheduler never lists it
+        expect((await ctx.billing.listCandidates(10)).map((c) => c.subscriptionId)).not.toContain(s.sub);
+        expect(await count(ctx, "billing_charge_attempts", "subscription_id = $1 and status = 'claimed'", [s.sub])).toBe(0);
+      });
+    });
+
     it("a stored confirmation is checked for freshness, amount, the card update and its own order", async () => {
       await withDb(async (ctx) => {
         const s = await prepared(ctx);
@@ -573,17 +585,15 @@ describe.skipIf(!enabled)("the customer flows against a real local Postgres and 
       });
     });
 
-    it("failures are retried up to five times and then stop; two senders at once never take the same notice (the outbox hands each one to a single sender)", async () => {
+    it("a failure reported as permanent stops the notice AT ONCE (no useless repeats); two senders at once never take the same notice (the outbox hands each one to a single sender)", async () => {
       await withDb(async (ctx) => {
         await seed(ctx.db.pool);
         await runSchedule(ctx, rejecting().provider);
         const log: string[] = [];
-        for (let i = 1; i <= 5; i += 1) {
-          expect(await deliver(ctx, sender(log, "failed"))).toMatchObject({ claimed: 1, failed: 1 });
-          expect((await one(ctx, "select attempts from public.billing_notices")).attempts).toBe(i);
-        }
-        expect((await one(ctx, "select status, last_error from public.billing_notices"))).toMatchObject({ status: "failed", last_error: "smtp down" });
+        expect(await deliver(ctx, sender(log, "failed"))).toMatchObject({ claimed: 1, failed: 1 });
+        expect((await one(ctx, "select status, attempts, last_error from public.billing_notices"))).toMatchObject({ status: "failed", attempts: 1, last_error: "smtp down" });
         expect((await deliver(ctx, sender(log, "sent"))).claimed).toBe(0);
+        expect(log).toHaveLength(1);
       });
 
       await withDb(async (ctx) => {
@@ -637,7 +647,7 @@ describe.skipIf(!enabled)("the customer flows against a real local Postgres and 
 
 describe("the whole notice path through the real Resend transport, against a local FAKE of Resend", () => {
     const KEY = "re_" + "K".repeat(33);
-    const ON = { RESEND_API_KEY: KEY, EMAIL_NOTICES_ENABLED: "true" };
+    const ON = { RESEND_API_KEY: KEY, EMAIL_NOTICES_ENABLED: "true", VERCEL_ENV: "production" }; // production: no recipient list needed (the allow-list has its own tests)
     const emailOf = async (ownerId: string) => `${ownerId}@example.test`;
     /** The production sender (switch + configuration + transport), with only the network replaced by the fake. */
     const via = (fake: ReturnType<typeof fakeResend>, env: Record<string, string | undefined>): NoticeSender => (message) =>
@@ -753,24 +763,23 @@ describe("the whole notice path through the real Resend transport, against a loc
       await withDb(async (ctx) => {
         await failedCharge(ctx);
         const fake = fakeResend();
-        fake.state.domainVerified = false; // a 403: nothing was accepted - definitely not uncertain
+        fake.state.fail = { status: 422, name: "missing_required_field", message: "Missing `to` field." }; // nothing was accepted - definitely not uncertain
         await deliver(ctx, via(fake, ON));
-        expect(await one(ctx, "select status, last_result from public.billing_notices")).toMatchObject({ status: "pending", last_result: "failed" });
+        expect(await one(ctx, "select status, last_result from public.billing_notices")).toMatchObject({ status: "failed", last_result: "failed" });
       });
     });
 
-    it("a definite refusal AFTER an uncertain attempt clears the doubt (the provider checks the key first, so the first one was not accepted); the notice keeps being retried", async () => {
+    it("a PERMANENT refusal (422) after an uncertain attempt clears the doubt - the provider checks the key first, so the first request was not accepted - and the notice stops as failed", async () => {
       await withDb(async (ctx) => {
         await failedCharge(ctx);
         const fake = fakeResend();
         fake.state.serverError = true;
         await deliver(ctx, via(fake, ON));
         fake.state.serverError = false;
-        fake.state.domainVerified = false;
-        await deliver(ctx, via(fake, ON));
-        await ctx.db.pool.query("update public.billing_notices set first_request_at = now() - interval '30 hours'");
-        expect(await deliver(ctx, via(fake, ON))).toMatchObject({ claimed: 1, failed: 1 }); // still retried: not "uncertain" any more
-        expect((await one(ctx, "select status from public.billing_notices")).status).toBe("pending");
+        fake.state.fail = { status: 422, name: "invalid_parameter", message: "Invalid `to` field." };
+        expect(await deliver(ctx, via(fake, ON))).toMatchObject({ claimed: 1, failed: 1 });
+        expect(await one(ctx, "select status, attempts from public.billing_notices")).toMatchObject({ status: "failed", attempts: 2 });
+        expect(fake.delivered).toHaveLength(0);
       });
     });
 
@@ -834,18 +843,99 @@ describe("the whole notice path through the real Resend transport, against a loc
       });
     });
 
-    it("a provider refusal (the sender's domain is not verified at Resend) is a failure, never 'sent'; it is retried later and stops after five", async () => {
+    it("a PERMANENT refusal (400 / 422 / any other 4xx we do not know) fails the notice at once: ONE request, no useless repeats; a person fixes the cause", async () => {
+      for (const failure of [{ status: 422, name: "invalid_parameter", message: "Invalid `to` field." }, { status: 400, name: "validation_error", message: "Invalid email." }, { status: 418, name: "teapot", message: "?" }]) {
+        await withDb(async (ctx) => {
+          await failedCharge(ctx);
+          const fake = fakeResend();
+          fake.state.fail = failure;
+          expect(await deliver(ctx, via(fake, ON))).toMatchObject({ claimed: 1, sent: 0, failed: 1 });
+          expect(await one(ctx, "select status, attempts from public.billing_notices")).toMatchObject({ status: "failed", attempts: 1 });
+          expect((await deliver(ctx, via(fake, ON))).claimed).toBe(0); // not handed out again
+          expect(fake.requests).toHaveLength(1);
+        });
+      }
+    });
+
+    it("a CONFIGURATION refusal (401 / 403 / 404 / 405: key, domain, permission) is nobody's notice's fault: the run STOPS after one request, the rest of the batch is untouched, nothing is counted, and once fixed the notices go out", async () => {
+      for (const failure of [{ status: 403, name: "validation_error", message: "The updates.neveshamir.co.il domain is not verified." }, { status: 401, name: "restricted_api_key", message: "API key is invalid" }, { status: 404, name: "not_found", message: "x" }]) {
+        await withDb(async (ctx) => {
+          for (let i = 0; i < 3; i += 1) await seed(ctx.db.pool);
+          await runSchedule(ctx, rejecting().provider);
+          expect(await count(ctx, "billing_notices")).toBe(3);
+          const fake = fakeResend();
+          fake.state.fail = failure;
+          const report = await deliver(ctx, via(fake, ON));
+          expect(report).toMatchObject({ claimed: 3, sent: 0, failed: 0 });
+          expect(report.stoppedBecause).toMatch(/configuration problem/);
+          expect(fake.requests).toHaveLength(1); // not three
+          const rows = await rowsOf(ctx, "select status, attempts, last_result from public.billing_notices");
+          expect(rows.every((row) => row.status === "pending" && row.attempts === 0 && row.last_result === "skipped")).toBe(true);
+
+          fake.state.fail = null; // fixed
+          expect(await deliver(ctx, via(fake, ON))).toMatchObject({ claimed: 3, sent: 3 });
+          expect(fake.delivered).toHaveLength(3);
+        });
+      }
+    });
+
+    it("THROTTLING (429: rate limit or quota) also stops the run without counting an attempt; a later run goes on", async () => {
+      await withDb(async (ctx) => {
+        for (let i = 0; i < 2; i += 1) await seed(ctx.db.pool);
+        await runSchedule(ctx, rejecting().provider);
+        const fake = fakeResend();
+        fake.state.fail = { status: 429, name: "rate_limit_exceeded", message: "Too many requests." };
+        expect(await deliver(ctx, via(fake, ON))).toMatchObject({ claimed: 2, sent: 0 });
+        expect(fake.requests).toHaveLength(1);
+        expect((await rowsOf(ctx, "select attempts, status from public.billing_notices")).every((row) => row.attempts === 0 && row.status === "pending")).toBe(true);
+        fake.state.fail = null;
+        expect(await deliver(ctx, via(fake, ON))).toMatchObject({ sent: 2 });
+      });
+    });
+
+    it("a hand-out that made NO request does not start the 24-hour clock: only a notice that really went out uncertain is held at 23 hours", async () => {
       await withDb(async (ctx) => {
         await failedCharge(ctx);
         const fake = fakeResend();
-        fake.state.domainVerified = false;
-        for (let i = 1; i <= 5; i += 1) {
-          expect(await deliver(ctx, via(fake, ON))).toMatchObject({ claimed: 1, sent: 0, failed: 1 });
-          expect((await one(ctx, "select attempts from public.billing_notices")).attempts).toBe(i);
-        }
-        expect(await one(ctx, "select status, last_error from public.billing_notices")).toMatchObject({ status: "failed" });
-        expect((await deliver(ctx, via(fake, ON))).claimed).toBe(0);
-        expect(fake.delivered).toHaveLength(0);
+        fake.state.fail = { status: 403, name: "validation_error", message: "domain" };
+        await deliver(ctx, via(fake, ON));
+        expect((await one(ctx, "select first_request_at, last_result from public.billing_notices"))).toMatchObject({ first_request_at: null, last_result: "skipped" });
+      });
+    });
+
+    it("the RECIPIENT allow-list: outside production a list is REQUIRED, and only listed addresses are sent to; an address that is not listed is skipped (nothing sent, nothing held against the notice)", async () => {
+      await withDb(async (ctx) => {
+        const s = await failedCharge(ctx);
+        const fake = fakeResend();
+        const preview = { RESEND_API_KEY: KEY, EMAIL_NOTICES_ENABLED: "true", VERCEL_ENV: "preview" };
+        // no list outside production: nobody
+        expect(await deliver(ctx, via(fake, preview))).toMatchObject({ claimed: 1, sent: 0, skipped: 1 });
+        // a list that does not contain the owner: nobody
+        expect(await deliver(ctx, via(fake, { ...preview, EMAIL_NOTICES_ALLOWED_RECIPIENTS: "someone.else@example.test" }))).toMatchObject({ sent: 0, skipped: 1 });
+        expect(fake.requests).toHaveLength(0);
+        expect(await one(ctx, "select status, attempts, last_result from public.billing_notices")).toMatchObject({ status: "pending", attempts: 0, last_result: "skipped" });
+        // the owner's own address (compared exactly, case-insensitively)
+        expect(await deliver(ctx, via(fake, { ...preview, EMAIL_NOTICES_ALLOWED_RECIPIENTS: `other@example.test, ${s.user.toUpperCase()}@Example.Test` }))).toMatchObject({ sent: 1 });
+        expect(fake.requests).toHaveLength(1);
+      });
+    });
+
+    it("the PILOT scope applies to notices too: while pilot_only is on, a notice of a business that is not flagged for billing tests is never handed out - not even to a sender that could send it", async () => {
+      await withDb(async (ctx) => {
+        const flagged = await seed(ctx.db.pool);
+        const stranger = await seed(ctx.db.pool, { billingTest: false });
+        // both failed charges (the unflagged one is queued by a direct claim, as a real production customer's would be)
+        await runSchedule(ctx, rejecting().provider);
+        await ctx.db.pool.query("insert into public.billing_notices (kind, subscription_id, business_registration_id, owner_id, dedupe_key) values ('charge_failed', $1, $2, $3, 'manual:1')", [stranger.sub, stranger.reg, stranger.user]);
+        expect(await count(ctx, "billing_notices")).toBe(2);
+        const fake = fakeResend();
+        expect(await deliver(ctx, via(fake, ON))).toMatchObject({ claimed: 1, sent: 1 });
+        expect(fake.delivered.map((mail) => mail.to[0])).toEqual([`${flagged.user}@example.test`]);
+        expect(await one(ctx, "select status from public.billing_notices where owner_id = $1", [stranger.user])).toMatchObject({ status: "pending" });
+        // with the pilot switch off the unflagged one WOULD be in scope (the sender's own allow-list is the second wall)
+        await ctx.db.pool.query("update public.billing_settings set pilot_only = false");
+        expect(await deliver(ctx, via(fake, { ...ON, VERCEL_ENV: "preview", EMAIL_NOTICES_ALLOWED_RECIPIENTS: `${flagged.user}@example.test` }))).toMatchObject({ claimed: 1, sent: 0, skipped: 1 });
+        expect(fake.delivered).toHaveLength(1);
       });
     });
   });

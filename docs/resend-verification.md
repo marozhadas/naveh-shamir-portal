@@ -28,3 +28,16 @@ What the application does with that:
 - **It is NOT a guarantee of "never twice".** After 24 hours the key is forgotten and the same repeat WOULD deliver a second copy. Delivery from the outbox is **at least once**: if the process dies after Resend accepted a message and before the row is marked sent, the row is handed out again after its 15-minute lease. That repeat happens minutes later, inside the 24-hour window, with an unchanged message, so Resend drops it - but anything that would repeat a send more than 24 hours later (a manual re-queue, a notice stuck for days and re-sent) can duplicate. There is no manual re-queue tool today.
 - If the message text changes between two attempts of the same notice (for example a template edit or a renamed business), the repeat gets `409 invalid_idempotent_request`. The application does NOT then send it under a new key (the first one may already have gone out): the row stays unsent with the reason, and after five failures it stops; a person decides.
 - These behaviours are covered by tests against a local fake that reproduces them (a crash between acceptance and marking, the 24-hour limit, a changed message, a refusal because the domain is not verified).
+
+## 4. Failures are classified (a refusal is not always worth repeating)
+`classifyHttpFailure` in `src/lib/email/resend-transport.ts` follows Resend's documented errors (https://resend.com/docs/api-reference/errors):
+- **invalid-message** (400, 413, 422, any other 4xx we do not know; also our own refusal before a request): this message, as it is, will never be accepted. The notice stops at once (`failed`) after ONE request; a person fixes the cause (for example the owner's address). No automatic repeat.
+- **configuration** (401, 403 - key, permission, unverified sender domain, email quota -, 404, 405, and our own invalid idempotency key): every message would fail the same way. The run stops after one request, the rest of the batch is put back untouched, nothing is counted against any notice, and a later run tries again once it is fixed.
+- **throttled** (429, rate limit or quota): the run stops, nothing is counted, a later run continues.
+- **outcome-unknown** (no answer, timeout, 5xx, 409): the provider MAY have accepted it. Repeated only inside its 24-hour window (and never after 23 hours - see section 3); after five unknown answers the notice waits for a person.
+
+## 5. Who a notice may reach while the system is being tested
+- `EMAIL_NOTICES_ENABLED` must be exactly `true` (off by default).
+- `EMAIL_NOTICES_ALLOWED_RECIPIENTS` (comma-separated, exact and case-insensitive match) is **required outside the production deployment** (`VERCEL_ENV` is not `production`): with no list nothing is sent to anyone. A recipient that is not listed is skipped without a request.
+- `EMAIL_NOTICES_MAX_PER_RUN` bounds one run (default 20).
+- The database hands a notice out only for a business flagged for billing tests while `pilot_only` is on.

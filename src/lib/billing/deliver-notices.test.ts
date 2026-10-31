@@ -89,6 +89,22 @@ describe("deliverPendingNotices", () => {
     expect(f.finished[0].error).toBe("smtp down");
   });
 
+  it("a problem every notice would share (stopRun) ends the run after ONE request, and the rest of the batch is put back untouched (skipped, no attempt)", async () => {
+    const f = fakeStore([notice("a"), notice("b"), notice("c")]);
+    let calls = 0;
+    const report = await deliverPendingNotices(deps(f.store, async () => (calls += 1, { status: "skipped", error: "domain not verified", stopRun: true })));
+    expect(calls).toBe(1);
+    expect(report).toMatchObject({ claimed: 3, sent: 0, failed: 0, skipped: 3, stoppedBecause: "domain not verified" });
+    expect(f.finished.map((entry) => `${entry.id}:${entry.result}`)).toEqual(["a:skipped", "b:skipped", "c:skipped"]);
+  });
+
+  it("a permanent failure of one notice does not stop the others", async () => {
+    const f = fakeStore([notice("a"), notice("b")]);
+    const report = await deliverPendingNotices(deps(f.store, async (message) => (message.to.startsWith("owner-a") ? { status: "failed", error: "invalid address" } : { status: "sent" })));
+    expect(report).toMatchObject({ claimed: 2, sent: 1, failed: 1 });
+    expect(report.stoppedBecause).toBeUndefined();
+  });
+
   it("never throws: a database problem is reported as errored", async () => {
     expect((await deliverPendingNotices(deps(fakeStore([], { failClaim: true }).store, async () => ({ status: "sent" })))).errored).toBe(true);
     const f = fakeStore([notice("a")], { failFinish: true });

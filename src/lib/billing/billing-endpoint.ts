@@ -33,7 +33,7 @@ export type EndpointDeps = {
   now: () => Date;
   newRunId: () => string;
   /** The customers' notices, built lazily and only after authorisation. Optional: without it the endpoint only charges and reconciles. */
-  getNotices?: () => { store: NoticeStore; send: NoticeSender; resolveEmail: (ownerId: string) => Promise<string | null>; siteOrigin: string };
+  getNotices?: () => { store: NoticeStore; send: NoticeSender; resolveEmail: (ownerId: string) => Promise<string | null>; siteOrigin: string; limit?: number };
 };
 
 const notFound = () => new Response(null, { status: 404 });

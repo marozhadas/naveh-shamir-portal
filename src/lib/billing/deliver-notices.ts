@@ -15,11 +15,12 @@ import type { NoticeStore } from "./customer-store";
  * It only reads the outbox and sends emails: it charges nothing and changes no subscription.
  */
 
-export type NoticeSendResult = { status: "sent" | "failed" | "uncertain" | "skipped"; error?: string };
+/** stopRun: every other notice would fail the same way (key, domain, permission, rate limit): stop, and put the rest of the batch back untouched. */
+export type NoticeSendResult = { status: "sent" | "failed" | "uncertain" | "skipped"; error?: string; stopRun?: boolean };
 /** idempotencyKey: one per notice. It lets the provider drop a repeat of the same message within ITS 24-hour window - it is not a guarantee against duplicates beyond that. */
 export type NoticeSender = (message: { to: string; subject: string; text: string; idempotencyKey: string }) => Promise<NoticeSendResult>;
 
-export type NoticeReport = { queued: number; claimed: number; sent: number; failed: number; uncertain: number; skipped: number; errored: boolean };
+export type NoticeReport = { queued: number; claimed: number; sent: number; failed: number; uncertain: number; skipped: number; errored: boolean; stoppedBecause?: string };
 
 export const noticeIdempotencyKey = (noticeId: string, requestEpoch: number): string => (requestEpoch > 0 ? `billing-notice/${noticeId}/r${requestEpoch}` : `billing-notice/${noticeId}`);
 
@@ -29,7 +30,7 @@ export async function deliverPendingNotices(deps: { store: NoticeStore; send: No
     report.queued = await deps.store.enqueueDueNotices();
     const notices = await deps.store.claimPendingNotices(deps.limit ?? 20);
     report.claimed = notices.length;
-    for (const notice of notices) {
+    for (const [position, notice] of notices.entries()) {
       let result: NoticeSendResult;
       try {
         const to = await deps.resolveEmail(notice.ownerId);
@@ -49,6 +50,19 @@ export async function deliverPendingNotices(deps: { store: NoticeStore; send: No
         report.errored = true;
       }
       report[result.status] += 1;
+      if (result.stopRun) {
+        // a problem that every remaining notice would share: release them untouched (no attempt counted) instead of failing each one
+        report.stoppedBecause = result.error ?? "stopped";
+        for (const rest of notices.slice(position + 1)) {
+          try {
+            await deps.store.finishNotice(rest.id, "skipped", "Not tried: the run was stopped by an earlier problem.");
+            report.skipped += 1;
+          } catch {
+            report.errored = true;
+          }
+        }
+        break;
+      }
     }
   } catch {
     report.errored = true;
