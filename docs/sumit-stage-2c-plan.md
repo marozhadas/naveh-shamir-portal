@@ -124,7 +124,7 @@ Layers: environment guards (exist) -> `billing_settings.automatic_billing_enable
 
 ### 2.12 The customer's flows: replace the card, resume, cancel, notices (2C-4, local only)
 
-The consolidated package, the gaps and the activation plan are in `docs/sumit-stage-2c-activation-plan.md`. The rules, in short:
+The consolidated package, the gaps and the activation plan are in `docs/sumit-stage-2c-activation-package.md`. The rules, in short:
 
 - **Replace the card** (`replace_payment_method`): the browser sends only SUMIT's one-time token; the same SUMIT customer (found by our registration id) gets the new card; the database records `card_updated_at` with ITS clock and logs `payment_method_added` (stage `replacement`). It charges nothing. The old card is never removed at SUMIT (it is the same customer).
 - **Resume after a failure** (policy D): two steps by the customer. Step 1 the card, step 2 an explicit confirmation of the exact amount. `record_customer_confirmation` stores it (single use, 24 hours) and refuses unless the card is newer than the last failure and the amount is the subscription's price; `claim_charge_attempt` consumes it and re-checks all of that under the row lock - the application cannot bypass it. One charge follows through the same `executeCharge` as the schedule (claim -> mark -> ONE request -> answer -> atomic outcome). A decline is not retried and needs the card replaced AGAIN; an unclear result blocks the subscription until a person resolves it; a double click sends one request.

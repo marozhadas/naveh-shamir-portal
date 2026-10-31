@@ -14,7 +14,7 @@ Date of the verification: 2026-10-30.
 - Bounces, complaints and unsubscribe handling: no Resend webhook is wired, so a bounced notice is still recorded as "sent" (Resend accepted it).
 - Rate limits and volume (irrelevant for a pilot, relevant later).
 
-Therefore the switches stay OFF until a **real, integrated notice flow check** has been done on Preview with the test business: a declined test charge -> the notice queued by the database -> delivered by the real sender to ONE approved test address -> the outbox row marked sent. That check is step 4 of `docs/sumit-stage-2c-activation-plan.md`, with its own approval.
+Therefore the switches stay OFF until a **real, integrated notice flow check** has been done on Preview with the test business: a declined test charge -> the notice queued by the database -> delivered by the real sender to ONE approved test address -> the outbox row marked sent. That check is step 4 of `docs/sumit-stage-2c-activation-package.md`, with its own approval.
 
 ## 3. The idempotency key: what it promises and what it does not
 Resend's documentation (https://resend.com/docs/dashboard/emails/idempotency-keys):

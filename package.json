@@ -11,7 +11,8 @@
     "sumit:lab": "vitest run --config scripts/sumit-lab/vitest.config.ts",
     "billing:db-test": "vitest run --config scripts/billing-db-test/vitest.config.ts",
     "email:check": "node scripts/resend-check/check.mjs",
-    "email:send-one": "node scripts/resend-check/send-one.mjs"
+    "email:send-one": "node scripts/resend-check/send-one.mjs",
+    "inventory": "node scripts/inventory/migration-inventory.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.4",
