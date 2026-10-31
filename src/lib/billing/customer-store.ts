@@ -46,7 +46,8 @@ export type CancelPatch = { status: "canceled"; cancel_at_period_end: true; canc
 export type CancelResult = { canceled: boolean; refusedReason: string | null; openAttemptRemains: boolean };
 
 export type NoticeKind = "charge_failed" | "grace_ended" | "subscription_canceled";
-export type NoticeResult = "sent" | "failed" | "skipped";
+export type NoticeResult = "sent" | "failed" | "uncertain" | "skipped";
+export type NoticeResolution = "sent" | "resend" | "abandon";
 
 export type PendingNotice = {
   id: string;
@@ -57,6 +58,8 @@ export type PendingNotice = {
   businessName: string | null;
   payload: Record<string, unknown>;
   attempts: number;
+  /** Raised by a person who knowingly accepts a second copy: part of the provider idempotency key. */
+  requestEpoch: number;
 };
 
 export interface CustomerBillingStore {
@@ -73,6 +76,8 @@ export interface NoticeStore {
   enqueueDueNotices(): Promise<number>;
   claimPendingNotices(limit: number): Promise<PendingNotice[]>;
   finishNotice(id: string, result: NoticeResult, error: string | null): Promise<void>;
+  /** A PERSON resolves a notice that stopped (uncertain / failed): they verified it was sent, accept a second copy, or give it up. Needs who and a note. */
+  resolveNotice(request: { id: string; action: NoticeResolution; resolvedBy: string; note: string }): Promise<void>;
 }
 
 export type { SubscriptionPatch };

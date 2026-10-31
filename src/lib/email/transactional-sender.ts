@@ -10,7 +10,8 @@ import { readResendConfig, sendWithResend, type ResendResult } from "./resend-tr
  */
 
 export type TransactionalMessage = { to: string; subject: string; text: string; idempotencyKey?: string };
-export type TransactionalResult = { status: "sent" | "failed" | "skipped"; error?: string };
+/** "uncertain": the provider may have accepted the message (no answer, a server error, an idempotency conflict). */
+export type TransactionalResult = { status: "sent" | "failed" | "uncertain" | "skipped"; error?: string };
 
 type Env = Record<string, string | undefined>;
 
@@ -23,5 +24,6 @@ export async function sendTransactionalNotice(message: TransactionalMessage, env
   const check = readResendConfig(env);
   if (!check.ok) return { status: "skipped", error: `The email transport is not configured: ${check.problems.join(" ")} Nothing was sent.` };
   const result: ResendResult = await send(check.config, message);
-  return result.status === "sent" ? { status: "sent" } : { status: "failed", error: result.error };
+  if (result.status === "sent") return { status: "sent" };
+  return { status: result.outcomeUnknown ? "uncertain" : "failed", error: result.error };
 }

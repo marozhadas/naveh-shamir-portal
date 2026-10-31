@@ -50,7 +50,8 @@ describe("the Resend connection", () => {
     const callers = walk(SRC).filter((file) => /sendTransactionalNotice\(/.test(strip(readFileSync(file, "utf8")).replace("export async function sendTransactionalNotice(", ""))).map(rel);
     expect(callers).toEqual(["lib/billing/production-deps.ts"]);
     // each notice carries its own idempotency key
-    expect(read("src", "lib", "billing", "deliver-notices.ts")).toMatch(/idempotencyKey: `billing-notice\/\$\{notice\.id\}`/);
+    expect(read("src", "lib", "billing", "deliver-notices.ts")).toMatch(/billing-notice\/\$\{noticeId\}/);
+    expect(read("src", "lib", "billing", "deliver-notices.ts")).toMatch(/idempotencyKey: noticeIdempotencyKey\(notice\.id, notice\.requestEpoch\)/);
   });
 
   it("the example env documents the variables WITHOUT values, and real env files are ignored by git", () => {

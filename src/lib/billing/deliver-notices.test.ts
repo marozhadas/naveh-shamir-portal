@@ -11,6 +11,7 @@ const notice = (id: string, overrides: Partial<PendingNotice> = {}): PendingNoti
   businessName: "עסק",
   payload: { amountAgorot: 3900, graceEndsAt: "2026-12-01T10:35:00.000Z" },
   attempts: 0,
+  requestEpoch: 0,
   ...overrides,
 });
 
@@ -28,6 +29,9 @@ function fakeStore(pending: PendingNotice[], opts: { queued?: number; failClaim?
       if (opts.failFinish) throw new Error("db down");
       finished.push({ id, result, error });
     },
+    async resolveNotice() {
+      throw new Error("the delivery never resolves a notice: only a person does");
+    },
   };
   return { store, finished };
 }
@@ -36,14 +40,29 @@ const deps = (store: NoticeStore, send: NoticeSender, resolveEmail: (ownerId: st
 describe("deliverPendingNotices", () => {
   it("renders the notice, sends it to the owner's address and records 'sent' only when the provider says so", async () => {
     const f = fakeStore([notice("a")], { queued: 2 });
-    const sent: Array<{ to: string; subject: string; text: string }> = [];
+    const sent: Array<{ to: string; subject: string; text: string; idempotencyKey: string }> = [];
     const report = await deliverPendingNotices(deps(f.store, async (message) => (sent.push(message), { status: "sent" })));
-    expect(report).toEqual({ queued: 2, claimed: 1, sent: 1, failed: 0, skipped: 0, errored: false });
+    expect(report).toEqual({ queued: 2, claimed: 1, sent: 1, failed: 0, uncertain: 0, skipped: 0, errored: false });
     expect(sent).toHaveLength(1);
     expect(sent[0].to).toBe("owner-a@example.com");
     expect(sent[0].subject).toContain("עסק");
     expect(sent[0].text).toContain("https://neveshamir.example/business/dashboard/subscription");
+    expect(sent[0].idempotencyKey).toBe("billing-notice/a");
     expect(f.finished).toEqual([{ id: "a", result: "sent", error: null }]);
+  });
+
+  it("a notice a person resent on purpose uses a NEW idempotency key (the epoch is part of it)", async () => {
+    const f = fakeStore([notice("a", { requestEpoch: 2 })]);
+    const keys: string[] = [];
+    await deliverPendingNotices(deps(f.store, async (message) => (keys.push(message.idempotencyKey), { status: "sent" })));
+    expect(keys).toEqual(["billing-notice/a/r2"]);
+  });
+
+  it("an answer that may have been accepted is recorded as 'uncertain', never as sent or as a plain failure", async () => {
+    const f = fakeStore([notice("a")]);
+    const report = await deliverPendingNotices(deps(f.store, async () => ({ status: "uncertain", error: "timeout" })));
+    expect(report).toMatchObject({ claimed: 1, sent: 0, failed: 0, uncertain: 1 });
+    expect(f.finished).toEqual([{ id: "a", result: "uncertain", error: "timeout" }]);
   });
 
   it("with no email provider connected nothing is recorded as sent: the notice stays pending", async () => {

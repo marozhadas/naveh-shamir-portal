@@ -39,5 +39,8 @@ export function createPgCustomerStore(pool: Pool): CustomerBillingStore & Notice
     async finishNotice(id, result, error) {
       await call(CUSTOMER_FUNCTIONS.finishNotice, { p_id: id, p_result: result, p_error: error });
     },
+    async resolveNotice(request) {
+      await call(CUSTOMER_FUNCTIONS.resolveNotice, { p_id: request.id, p_action: request.action, p_resolved_by: request.resolvedBy, p_note: request.note });
+    },
   };
 }

@@ -275,6 +275,7 @@ begin
 end;
 $function$;
 
+drop function if exists public.resolve_notice(uuid, text, uuid, text);
 drop function if exists public.finish_notice(uuid, text, text);
 drop function if exists public.claim_pending_notices(integer, interval);
 drop function if exists public.enqueue_due_notices();

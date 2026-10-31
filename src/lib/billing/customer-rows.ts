@@ -70,6 +70,7 @@ export function mapPendingNotice(row: Row): PendingNotice {
     businessName: text(row.business_name),
     payload: payload && typeof payload === "object" ? (payload as Record<string, unknown>) : {},
     attempts: Number(row.attempts),
+    requestEpoch: Number(row.request_epoch ?? 0),
   };
 }
 
@@ -96,4 +97,5 @@ export const CUSTOMER_FUNCTIONS = {
   enqueueDueNotices: "enqueue_due_notices",
   claimPendingNotices: "claim_pending_notices",
   finishNotice: "finish_notice",
+  resolveNotice: "resolve_notice",
 } as const;

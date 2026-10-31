@@ -75,11 +75,16 @@ describe("the admin billing screen: server-side authorisation, no charge", () =>
     const code = read(path.join(dir, "actions.ts"));
     expect(readFileSync(path.join(dir, "actions.ts"), "utf8").startsWith('"use server"')).toBe(true);
     const actions = [...code.matchAll(/export async function (\w+)\(/g)].map((match) => match[1]);
-    expect(actions.sort()).toEqual(["reconcileAttemptAction", "recordPaymentAction", "releaseAttemptAction"]);
+    expect(actions.sort()).toEqual(["reconcileAttemptAction", "recordPaymentAction", "releaseAttemptAction", "resolveNoticeAction"]);
     for (const name of actions) {
-      const body = code.slice(code.indexOf(`export async function ${name}(`));
+      // the body of THIS action only (up to the next exported one)
+      const start = code.indexOf(`export async function ${name}(`);
+      const next = code.indexOf("export async function ", start + 10);
+      const body = code.slice(start, next < 0 ? undefined : next);
       expect(body.indexOf("requireAdmin()"), name).toBeGreaterThan(-1);
-      expect(body.indexOf("requireAdmin()"), name).toBeLessThan(body.indexOf("createSupabaseBillingStore()"));
+      const firstStore = body.search(/createSupabase\w*Store\(\)|getPaymentProvider\(\)/);
+      expect(firstStore, name).toBeGreaterThan(-1);
+      expect(body.indexOf("requireAdmin()"), name).toBeLessThan(firstStore);
     }
     expect(code).toMatch(/isAdminAuthenticated\(\)/);
     expect(code).not.toMatch(/\.charge\(|runDueCharges|handleBillingRun/);

@@ -5,6 +5,8 @@ import { getAdminId, isAdminAuthenticated } from "@/lib/admin-session";
 import { isSupabaseAdminConfigured } from "@/lib/supabase/admin-client";
 import { getPaymentProvider } from "@/lib/payments/get-payment-provider";
 import { createSupabaseBillingStore } from "@/lib/billing/supabase-billing-store";
+import { createSupabaseCustomerStore } from "@/lib/billing/supabase-customer-store";
+import type { NoticeResolution } from "@/lib/billing/customer-store";
 import { abandonAttemptNothingCharged, confirmPaymentRecorded, reconcileAttemptNow, type ActionResult } from "@/lib/billing/attention-actions";
 
 /**
@@ -51,6 +53,30 @@ export async function recordPaymentAction(_previous: BillingActionState, formDat
   });
   revalidatePath("/admin/billing");
   return result;
+}
+
+const NOTICE_ACTIONS: NoticeResolution[] = ["sent", "resend", "abandon"];
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * A customer notice whose delivery is uncertain (or that failed five times) is resolved only by a person, with a note: they verified the
+ * customer got it, they knowingly accept a second copy (the provider can no longer deduplicate after 24 hours), or they give it up.
+ * Nothing here sends an email: a "resend" only puts the notice back in the outbox, and the outbox sends nothing while EMAIL_NOTICES_ENABLED is off.
+ */
+export async function resolveNoticeAction(_previous: BillingActionState, formData: FormData): Promise<BillingActionState> {
+  const adminId = await requireAdmin();
+  const id = text(formData, "noticeId");
+  const action = text(formData, "action") as NoticeResolution;
+  const note = text(formData, "note").trim();
+  if (!UUID.test(id) || !UUID.test(adminId) || !NOTICE_ACTIONS.includes(action)) return { ok: false, message: "הבקשה אינה תקינה." };
+  if (note.length < 10) return { ok: false, message: "יש לכתוב הערה של לפחות 10 תווים." };
+  try {
+    await createSupabaseCustomerStore().resolveNotice({ id, action, resolvedBy: adminId, note });
+  } catch (error) {
+    return { ok: false, message: `הטיפול נכשל: ${error instanceof Error ? error.message : "שגיאה"}` };
+  }
+  revalidatePath("/admin/billing");
+  return { ok: true, message: action === "sent" ? "נרשם שההודעה נמסרה." : action === "resend" ? "ההודעה הוחזרה לתור (ותישלח רק כשמתג שליחת ההודעות מופעל)." : "ההודעה בוטלה." };
 }
 
 export async function releaseAttemptAction(_previous: BillingActionState, formData: FormData): Promise<BillingActionState> {

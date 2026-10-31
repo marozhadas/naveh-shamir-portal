@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { loadBillingAttentionView } from "@/lib/admin/billing-attention-data";
 import { AttemptActions } from "./AttemptActions";
+import { NoticeActions } from "./NoticeActions";
 import styles from "./billing.module.css";
 
 export const metadata: Metadata = { title: "חיובים לטיפול | ניהול הפורטל", robots: { index: false, follow: false } };
@@ -38,9 +39,23 @@ export default async function BillingAttentionPage() {
         ) : (
           <>
             <p className={styles.lead}>
-              נשלחו: <strong>{view.notices.sent}</strong> · ממתינות: <strong>{view.notices.pending + view.notices.sending}</strong> · נכשלו סופית: <strong>{view.notices.failed}</strong>
+              נשלחו: <strong>{view.notices.sent}</strong> · ממתינות: <strong>{view.notices.pending + view.notices.sending}</strong> · תוצאה לא ודאית: <strong>{view.notices.uncertain}</strong> · נכשלו סופית: <strong>{view.notices.failed}</strong>
             </p>
-            {view.notices.pending + view.notices.failed > 0 && (
+            {view.notices.needsPerson.length > 0 && (
+              <ul className={styles.cards}>
+                {view.notices.needsPerson.map((notice) => (
+                  <li key={notice.id} className={styles.card}>
+                    <div className={styles.cardHead}>
+                      <span className={styles.business}>{notice.businessName}</span>
+                      <span className={styles.badge}>{notice.status === "uncertain" ? "שליחה לא ודאית" : "נכשלה חמש פעמים"}</span>
+                    </div>
+                    {notice.lastError && <p className={styles.hint}>{notice.lastError}</p>}
+                    <NoticeActions noticeId={notice.id} uncertain={notice.status === "uncertain"} />
+                  </li>
+                ))}
+              </ul>
+            )}
+            {view.notices.pending + view.notices.failed + view.notices.uncertain > 0 && (
               <p className={styles.notice}>
                 יש לקוחות שעדיין לא קיבלו הודעה על חיוב שנכשל{view.notices.oldestWaitingAt ? " (הוותיקה ביותר מ-" + fmtDateTime(view.notices.oldestWaitingAt) + ")" : ""}.
                 {view.notices.lastResult === "skipped" ? " לא מחובר ספק דוא״ל, ולכן דבר לא נשלח. חיוב אמיתי בפרודקשן נשאר חסום עד שההודעות מחוברות." : ""}

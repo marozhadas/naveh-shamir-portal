@@ -77,32 +77,34 @@ describe("sendWithResend", () => {
   it("a rejection is a failure that carries Resend's message but never the key; 429 and 5xx are marked retryable, 4xx not", async () => {
     const reply = (status: number, message: string) => async () => ({ ok: false, status, json: async () => ({ message }) });
     const invalid = await sendWithResend(config, { to: "a@b.co", subject: "s", text: "t" }, { fetch: reply(422, `The domain is not verified ${KEY}`) });
-    expect(invalid).toEqual({ status: "failed", error: "The domain is not verified [key]", retryable: false });
+    expect(invalid).toEqual({ status: "failed", error: "The domain is not verified [key]", retryable: false, outcomeUnknown: false }); // a 4xx: definitely not accepted
     expect(JSON.stringify(invalid)).not.toContain(KEY);
     expect(await sendWithResend(config, { to: "a@b.co", subject: "s", text: "t" }, { fetch: reply(429, "rate") })).toMatchObject({ retryable: true });
     expect(await sendWithResend(config, { to: "a@b.co", subject: "s", text: "t" }, { fetch: reply(503, "down") })).toMatchObject({ retryable: true });
-    expect(await sendWithResend(config, { to: "a@b.co", subject: "s", text: "t" }, { fetch: async () => ({ ok: false, status: 500, json: async () => { throw new Error("html"); } }) })).toEqual({ status: "failed", error: "HTTP 500", retryable: true });
+    // a server error: the provider MAY have accepted it
+    expect(await sendWithResend(config, { to: "a@b.co", subject: "s", text: "t" }, { fetch: async () => ({ ok: false, status: 500, json: async () => { throw new Error("html"); } }) })).toEqual({ status: "failed", error: "HTTP 500", retryable: true, outcomeUnknown: true });
+    expect(await sendWithResend(config, { to: "a@b.co", subject: "s", text: "t" }, { fetch: reply(429, "rate") })).toMatchObject({ outcomeUnknown: false });
   });
 
   it("Resend's two idempotency conflicts: a changed message is NOT retryable and says nothing was sent; a request still in progress is retryable", async () => {
     const conflict = (name: string) => async () => ({ ok: false, status: 409, json: async () => ({ name, message: "x", statusCode: 409 }) });
     const changed = await sendWithResend(config, { to: "a@b.co", subject: "s", text: "t", idempotencyKey: "k" }, { fetch: conflict("invalid_idempotent_request") });
-    expect(changed).toMatchObject({ status: "failed", retryable: false });
+    expect(changed).toMatchObject({ status: "failed", retryable: false, outcomeUnknown: true }); // the first one may have gone out: a person decides
     expect(changed.status === "failed" && changed.error).toMatch(/different message: nothing was sent now/);
     const running = await sendWithResend(config, { to: "a@b.co", subject: "s", text: "t", idempotencyKey: "k" }, { fetch: conflict("concurrent_idempotent_requests") });
-    expect(running).toMatchObject({ status: "failed", retryable: true });
+    expect(running).toMatchObject({ status: "failed", retryable: true, outcomeUnknown: true });
     // any other 409 is an ordinary, non-retryable failure
     expect(await sendWithResend(config, { to: "a@b.co", subject: "s", text: "t" }, { fetch: conflict("something_else") })).toMatchObject({ status: "failed", retryable: false });
   });
 
   it("a network error or a timeout is a retryable failure and leaks nothing", async () => {
     const boom = await sendWithResend(config, { to: "a@b.co", subject: "s", text: "t" }, { fetch: async () => { throw new Error(`socket hang up ${KEY}`); } });
-    expect(boom).toEqual({ status: "failed", error: "The request could not be completed.", retryable: true });
+    expect(boom).toEqual({ status: "failed", error: "The request could not be completed.", retryable: true, outcomeUnknown: true });
     const slow = await sendWithResend(config, { to: "a@b.co", subject: "s", text: "t" }, {
       timeoutMs: 20,
       fetch: (_url, init) => new Promise((_resolve, reject) => init.signal.addEventListener("abort", () => reject(Object.assign(new Error("aborted"), { name: "AbortError" })))),
     });
-    expect(slow).toEqual({ status: "failed", error: "The request timed out.", retryable: true });
+    expect(slow).toEqual({ status: "failed", error: "The request timed out.", retryable: true, outcomeUnknown: true });
   });
 
   it("refuses, before any request, a bad recipient, a subject with a line break, an empty message and a bad idempotency key", async () => {

@@ -701,17 +701,116 @@ describe("the whole notice path through the real Resend transport, against a loc
       });
     });
 
-    it("THE LIMIT: after Resend's 24-hour window the same repeat is delivered a SECOND time - delivery is at-least-once, not exactly-once", async () => {
+    it("THE LIMIT, handled: once Resend's 24-hour window is nearly over, an UNCERTAIN notice is NOT sent again by itself - it waits for a person (no second copy, no silent loss)", async () => {
       await withDb(async (ctx) => {
         await failedCharge(ctx);
         const fake = fakeResend();
         const crashing = { ...ctx.customers, finishNotice: async () => { throw new Error("the process died"); } };
         await deliver(ctx, via(fake, ON), crashing);
         expect(fake.delivered).toHaveLength(1);
-        await ctx.db.pool.query("update public.billing_notices set claimed_at = now() - interval '2 days'");
-        fake.advance(25 * 60 * 60 * 1000); // the key is forgotten
+        // the sender stopped long ago; its first hand-out was 24 hours ago (the provider has forgotten the key by now)
+        await ctx.db.pool.query("update public.billing_notices set claimed_at = now() - interval '2 days', first_request_at = now() - interval '24 hours'");
+        fake.advance(25 * 60 * 60 * 1000);
+        expect(await deliver(ctx, via(fake, ON))).toMatchObject({ claimed: 0 });
+        expect(fake.requests).toHaveLength(1); // not even asked again
+        expect(fake.delivered).toHaveLength(1);
+        expect(await one(ctx, "select status, last_result, delivery_uncertain_at from public.billing_notices")).toMatchObject({ status: "uncertain", last_result: "uncertain" });
+        expect((await one(ctx, "select delivery_uncertain_at from public.billing_notices")).delivery_uncertain_at).not.toBeNull();
+        // and it stays that way, however often the delivery looks
+        expect((await deliver(ctx, via(fake, ON))).claimed).toBe(0);
+        expect(fake.requests).toHaveLength(1);
+      });
+    });
+
+    it("a lost ANSWER (accepted, but no reply) is 'uncertain': the repeat inside the window is absorbed by the key; the notice becomes sent without a second copy", async () => {
+      await withDb(async (ctx) => {
+        await failedCharge(ctx);
+        const fake = fakeResend();
+        fake.state.loseResponse = true;
+        expect(await deliver(ctx, via(fake, ON))).toMatchObject({ claimed: 1, sent: 0, uncertain: 1 });
+        expect(fake.delivered).toHaveLength(1); // it WAS delivered, we just do not know
+        expect(await one(ctx, "select status, last_result, attempts from public.billing_notices")).toMatchObject({ status: "pending", last_result: "uncertain", attempts: 1 });
+
+        fake.state.loseResponse = false;
+        expect(await deliver(ctx, via(fake, ON))).toMatchObject({ claimed: 1, sent: 1 });
+        expect(fake.requests).toHaveLength(2);
+        expect(fake.delivered).toHaveLength(1);
+        expect((await one(ctx, "select status from public.billing_notices")).status).toBe("sent");
+      });
+    });
+
+    it("a server error (5xx) is uncertain too; after five uncertain answers the notice stops and waits for a person; a definite refusal (4xx) is not uncertain", async () => {
+      await withDb(async (ctx) => {
+        await failedCharge(ctx);
+        const fake = fakeResend();
+        fake.state.serverError = true;
+        for (let i = 1; i <= 5; i += 1) expect(await deliver(ctx, via(fake, ON))).toMatchObject({ claimed: 1, uncertain: 1 });
+        expect(await one(ctx, "select status, attempts from public.billing_notices")).toMatchObject({ status: "uncertain", attempts: 5 });
+        expect((await deliver(ctx, via(fake, ON))).claimed).toBe(0);
+        expect(fake.delivered).toHaveLength(0);
+      });
+
+      await withDb(async (ctx) => {
+        await failedCharge(ctx);
+        const fake = fakeResend();
+        fake.state.domainVerified = false; // a 403: nothing was accepted - definitely not uncertain
         await deliver(ctx, via(fake, ON));
-        expect(fake.delivered).toHaveLength(2);
+        expect(await one(ctx, "select status, last_result from public.billing_notices")).toMatchObject({ status: "pending", last_result: "failed" });
+      });
+    });
+
+    it("a definite refusal AFTER an uncertain attempt clears the doubt (the provider checks the key first, so the first one was not accepted); the notice keeps being retried", async () => {
+      await withDb(async (ctx) => {
+        await failedCharge(ctx);
+        const fake = fakeResend();
+        fake.state.serverError = true;
+        await deliver(ctx, via(fake, ON));
+        fake.state.serverError = false;
+        fake.state.domainVerified = false;
+        await deliver(ctx, via(fake, ON));
+        await ctx.db.pool.query("update public.billing_notices set first_request_at = now() - interval '30 hours'");
+        expect(await deliver(ctx, via(fake, ON))).toMatchObject({ claimed: 1, failed: 1 }); // still retried: not "uncertain" any more
+        expect((await one(ctx, "select status from public.billing_notices")).status).toBe("pending");
+      });
+    });
+
+    it("a person resolves an uncertain notice: 'sent' (verified), 'resend' (accepts a second copy - a NEW idempotency key), or 'abandon'; each needs who and a note", async () => {
+      await withDb(async (ctx) => {
+        const s = await failedCharge(ctx);
+        const fake = fakeResend();
+        const crashing = { ...ctx.customers, finishNotice: async () => { throw new Error("the process died"); } };
+        await deliver(ctx, via(fake, ON), crashing);
+        await ctx.db.pool.query("update public.billing_notices set claimed_at = now() - interval '2 days', first_request_at = now() - interval '24 hours'");
+        await deliver(ctx, via(fake, ON)); // -> uncertain
+        const notice = await one(ctx, "select id from public.billing_notices");
+
+        await expect(ctx.customers.resolveNotice({ id: notice.id, action: "resend", resolvedBy: s.user, note: "קצר" })).rejects.toThrow(/at least 10 characters/);
+        await expect(ctx.customers.resolveNotice({ id: notice.id, action: "resend", resolvedBy: null as unknown as string, note: "בדקתי ב-Resend ואין אותה" })).rejects.toThrow(/who resolved it/);
+        await expect(ctx.customers.resolveNotice({ id: notice.id, action: "bogus" as never, resolvedBy: s.user, note: "בדקתי ב-Resend ואין אותה" })).rejects.toThrow(/invalid action/);
+        expect((await one(ctx, "select status from public.billing_notices")).status).toBe("uncertain");
+
+        // the person accepts a second copy: a fresh key, a fresh start
+        await ctx.customers.resolveNotice({ id: notice.id, action: "resend", resolvedBy: s.user, note: "בדקתי ב-Resend ואין עדות שההודעה הגיעה, מאשרת שליחה חוזרת" });
+        expect(await one(ctx, "select status, request_epoch, attempts, resolved_by from public.billing_notices")).toMatchObject({ status: "pending", request_epoch: 1, attempts: 0, resolved_by: s.user });
+        expect(await deliver(ctx, via(fake, ON))).toMatchObject({ claimed: 1, sent: 1 });
+        expect(fake.requests.at(-1)?.headers["Idempotency-Key"]).toBe(`billing-notice/${notice.id}/r1`);
+        expect(fake.delivered).toHaveLength(2); // the second copy the person knowingly accepted
+        expect((await one(ctx, "select status from public.billing_notices")).status).toBe("sent");
+        // a notice that is not waiting for a person cannot be resolved
+        await expect(ctx.customers.resolveNotice({ id: notice.id, action: "resend", resolvedBy: s.user, note: "ניסיון נוסף שלא אמור להתקבל" })).rejects.toThrow(/waiting for a person/);
+      });
+
+      await withDb(async (ctx) => {
+        const s = await failedCharge(ctx);
+        const [claimed] = await ctx.customers.claimPendingNotices(5);
+        await ctx.customers.finishNotice(claimed.id, "uncertain", "x");
+        await ctx.db.pool.query("update public.billing_notices set status = 'uncertain'");
+        await ctx.customers.resolveNotice({ id: claimed.id, action: "sent", resolvedBy: s.user, note: "ראיתי בלוח של Resend שההודעה נמסרה" });
+        expect(await one(ctx, "select status, last_result from public.billing_notices")).toMatchObject({ status: "sent", last_result: "sent-confirmed-by-person" });
+        await ctx.customers.resolveNotice({ id: claimed.id, action: "sent", resolvedBy: s.user, note: "ראיתי בלוח של Resend שההודעה נמסרה" }); // the same resolution again: nothing changes
+        await ctx.db.pool.query("update public.billing_notices set status = 'failed'");
+        await ctx.customers.resolveNotice({ id: claimed.id, action: "abandon", resolvedBy: s.user, note: "הלקוח כבר עודכן בטלפון, אין צורך" });
+        expect((await one(ctx, "select status from public.billing_notices")).status).toBe("abandoned");
       });
     });
 
@@ -723,10 +822,14 @@ describe("the whole notice path through the real Resend transport, against a loc
         await deliver(ctx, via(fake, ON), crashing);
         await ctx.db.pool.query("update public.business_registrations set business_name = 'שם אחר לגמרי' where id = $1", [s.reg]);
         await ctx.db.pool.query("update public.billing_notices set claimed_at = now() - interval '1 hour'");
-        expect(await deliver(ctx, via(fake, ON))).toMatchObject({ claimed: 1, sent: 0, failed: 1 });
-        const notice = await one(ctx, "select status, attempts, last_error from public.billing_notices");
-        expect(notice.status).toBe("pending");
+        // the first one may have gone out: this is UNCERTAIN (not a plain failure), so after the retries it waits for a person
+        expect(await deliver(ctx, via(fake, ON))).toMatchObject({ claimed: 1, sent: 0, failed: 0, uncertain: 1 });
+        const notice = await one(ctx, "select status, attempts, last_result, last_error from public.billing_notices");
+        expect(notice).toMatchObject({ status: "pending", last_result: "uncertain" });
         expect(notice.last_error).toMatch(/different message/);
+        expect(fake.delivered).toHaveLength(1);
+        for (let i = 0; i < 4; i += 1) await deliver(ctx, via(fake, ON));
+        expect((await one(ctx, "select status, attempts from public.billing_notices"))).toMatchObject({ status: "uncertain", attempts: 5 });
         expect(fake.delivered).toHaveLength(1);
       });
     });

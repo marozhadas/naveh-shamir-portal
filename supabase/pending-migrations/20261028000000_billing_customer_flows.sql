@@ -8,7 +8,7 @@
 --   3. billing_notices                              the outbox of customer notices (failed charge, end of grace, cancellation). A notice is
 --                                                   "sent" only when an email provider confirmed it; with no provider it stays pending
 --   4. replace_payment_method / record_customer_confirmation / get_resume_context / cancel_sumit_subscription
---      enqueue_due_notices / claim_pending_notices / finish_notice
+--      enqueue_due_notices / claim_pending_notices / finish_notice / resolve_notice
 --   5. claim_charge_attempt()    REPLACED: a charge after a failure now needs a STORED, fresh, matching confirmation, consumed with the claim
 --      apply_charge_outcome()    REPLACED: a failed charge queues the customer's failure notice in the same transaction
 -- Access: like the other billing objects, only service_role (no anon / authenticated, no PUBLIC).
@@ -56,18 +56,27 @@ create table public.billing_notices (
   attempts integer not null default 0,
   last_result text,
   last_error text,
+  -- the provider's idempotency key covers a repeat for 24 hours only: request_epoch is part of the key a sender uses, and a person raises it
+  -- (resolve_notice 'resend') when they knowingly accept the risk of a second copy; first_request_at is the first hand-out to a sender
+  request_epoch integer not null default 0,
+  first_request_at timestamptz,
+  delivery_uncertain_at timestamptz,
+  resolved_by uuid,
+  resolution_note text,
+  resolved_at timestamptz,
   created_at timestamptz not null default now(),
   claimed_at timestamptz,
   sent_at timestamptz,
   constraint billing_notices_kind check (kind in ('charge_failed', 'grace_ended', 'subscription_canceled')),
-  constraint billing_notices_status check (status in ('pending', 'sending', 'sent', 'failed')),
+  constraint billing_notices_status check (status in ('pending', 'sending', 'sent', 'failed', 'uncertain', 'abandoned')),
   constraint billing_notices_sent_has_time check (status <> 'sent' or sent_at is not null),
+  constraint billing_notices_resolution_documented check (resolved_by is null or char_length(btrim(coalesce(resolution_note, ''))) >= 10),
   constraint billing_notices_dedupe unique (kind, dedupe_key)
 );
-create index billing_notices_open_idx on public.billing_notices (status, created_at) where status in ('pending', 'sending', 'failed');
+create index billing_notices_open_idx on public.billing_notices (status, created_at) where status in ('pending', 'sending', 'failed', 'uncertain');
 alter table public.billing_notices enable row level security;
 revoke all on table public.billing_notices from public, anon, authenticated;
-comment on table public.billing_notices is 'Outbox of customer notices. status sent = an email provider CONFIRMED it. pending with last_result skipped = no provider is connected (nothing was sent).';
+comment on table public.billing_notices is 'Outbox of customer notices. status sent = an email provider CONFIRMED it (or a person verified it). pending with last_result skipped = no provider is connected (nothing was sent). uncertain = the provider may have accepted it but we do not know, and the provider can no longer deduplicate a repeat: only a person resolves it (resolve_notice).';
 
 -- ---------------------------------------------------------------------------------------------------------------------------------
 -- 4a. replace_payment_method: the customer replaced the card (the provider call happened in the application; this records it)
@@ -280,30 +289,38 @@ begin
 end;
 $function$;
 
--- Hands out pending notices to ONE sender at a time (SKIP LOCKED + a lease): a notice left "sending" by a crashed run becomes pending again.
+-- Hands out pending notices to ONE sender at a time (SKIP LOCKED + a lease).
+-- A notice left "sending" by a crashed sender may or may not have been accepted by the provider: it is marked last_result 'uncertain'.
+-- The provider forgets an idempotency key after 24 HOURS, so a repeat of an UNCERTAIN notice is safe only inside that window. An uncertain
+-- notice whose first hand-out is 23 hours old (an hour of margin) is therefore NEVER handed out again by itself: it becomes status
+-- 'uncertain' and waits for a person (resolve_notice). A notice whose last result was a definite refusal is not uncertain and keeps being retried.
 create function public.claim_pending_notices(p_limit integer, p_lease interval default interval '15 minutes')
-returns table (id uuid, kind text, subscription_id uuid, business_registration_id uuid, owner_id uuid, business_name text, payload jsonb, attempts integer)
+returns table (id uuid, kind text, subscription_id uuid, business_registration_id uuid, owner_id uuid, business_name text, payload jsonb, attempts integer, request_epoch integer)
 language plpgsql
 security definer
 set search_path to 'public'
 as $function$
 begin
   if p_limit is null or p_limit < 1 or p_limit > 200 then raise exception 'invalid limit' using errcode = '22023'; end if;
-  update public.billing_notices n set status = 'pending' where n.status = 'sending' and n.claimed_at < now() - p_lease;
+  update public.billing_notices n set status = 'pending', last_result = 'uncertain', last_error = 'the sender stopped before the provider answered' where n.status = 'sending' and n.claimed_at < now() - p_lease;
+  update public.billing_notices n set status = 'uncertain', delivery_uncertain_at = now()
+   where n.status = 'pending' and n.last_result = 'uncertain' and n.first_request_at is not null and n.first_request_at < now() - interval '23 hours';
   return query
   with picked as (
     select n.id from public.billing_notices n where n.status = 'pending' order by n.created_at asc limit p_limit for update skip locked
   ), marked as (
-    update public.billing_notices n set status = 'sending', claimed_at = now() from picked where n.id = picked.id returning n.*
+    update public.billing_notices n set status = 'sending', claimed_at = now(), first_request_at = coalesce(n.first_request_at, now()) from picked where n.id = picked.id returning n.*
   )
   select m.id, m.kind, m.subscription_id, m.business_registration_id, m.owner_id,
-         (select r.business_name from public.business_registrations r where r.id = m.business_registration_id), m.payload, m.attempts
+         (select r.business_name from public.business_registrations r where r.id = m.business_registration_id), m.payload, m.attempts, m.request_epoch
     from marked m order by m.created_at asc;
 end;
 $function$;
 
--- sent: an email provider CONFIRMED it. failed: it tried and failed (back to pending until 5 failures). skipped: no transport is connected -
--- NOTHING was sent, so it stays pending and is not counted as an attempt.
+-- sent: an email provider CONFIRMED it.
+-- failed: the provider answered with a definite refusal (nothing was accepted): back to pending, and after 5 such answers it stops (failed).
+-- uncertain: no answer, or a server error (the provider may have accepted it): back to pending - safe to repeat inside 24 hours - and after 5 it stops (uncertain, a person decides).
+-- skipped: no transport is connected - NOTHING was sent, so it stays pending and is not counted as an attempt.
 create function public.finish_notice(p_id uuid, p_result text, p_error text default null) returns void
 language plpgsql
 security definer
@@ -312,7 +329,7 @@ as $function$
 declare
   v_notice public.billing_notices;
 begin
-  if p_result is null or p_result not in ('sent', 'failed', 'skipped') then raise exception 'invalid result' using errcode = '22023'; end if;
+  if p_result is null or p_result not in ('sent', 'failed', 'uncertain', 'skipped') then raise exception 'invalid result' using errcode = '22023'; end if;
   select * into v_notice from public.billing_notices where id = p_id for update;
   if not found then raise exception 'notice not found' using errcode = 'no_data_found'; end if;
   if v_notice.status = 'sent' and p_result = 'sent' then return; end if;
@@ -321,9 +338,48 @@ begin
     update public.billing_notices set status = 'sent', sent_at = now(), attempts = attempts + 1, last_result = 'sent', last_error = null where id = p_id;
   elsif p_result = 'failed' then
     update public.billing_notices set status = case when attempts + 1 >= 5 then 'failed' else 'pending' end, attempts = attempts + 1, last_result = 'failed', last_error = left(p_error, 300) where id = p_id;
+  elsif p_result = 'uncertain' then
+    update public.billing_notices
+       set status = case when attempts + 1 >= 5 then 'uncertain' else 'pending' end,
+           delivery_uncertain_at = case when attempts + 1 >= 5 then now() else delivery_uncertain_at end,
+           attempts = attempts + 1, last_result = 'uncertain', last_error = left(p_error, 300)
+     where id = p_id;
   else
     update public.billing_notices set status = 'pending', last_result = 'skipped', last_error = left(p_error, 300) where id = p_id;
   end if;
+end;
+$function$;
+
+-- A PERSON resolves a notice that stopped (uncertain, or failed after five refusals), with their id and a note of at least 10 characters:
+--   'sent'    - they verified (for example in the provider's dashboard) that the customer got it;
+--   'resend'  - they accept the risk of a second copy: the notice starts again with a NEW idempotency key (request_epoch + 1);
+--   'abandon' - nothing more is sent for this notice.
+create function public.resolve_notice(p_id uuid, p_action text, p_resolved_by uuid, p_note text) returns public.billing_notices
+language plpgsql
+security definer
+set search_path to 'public'
+as $function$
+declare
+  v_notice public.billing_notices;
+begin
+  if p_action is null or p_action not in ('sent', 'resend', 'abandon') then raise exception 'invalid action' using errcode = '22023'; end if;
+  if p_resolved_by is null then raise exception 'who resolved it is required' using errcode = '22023'; end if;
+  if char_length(btrim(coalesce(p_note, ''))) < 10 then raise exception 'a resolution note of at least 10 characters is required' using errcode = '22023'; end if;
+  select * into v_notice from public.billing_notices where id = p_id for update;
+  if not found then raise exception 'notice not found' using errcode = 'no_data_found'; end if;
+  if (p_action = 'sent' and v_notice.status = 'sent' and v_notice.resolved_by is not null) or (p_action = 'abandon' and v_notice.status = 'abandoned') then return v_notice; end if;
+  if v_notice.status not in ('uncertain', 'failed') then raise exception 'only a notice waiting for a person can be resolved' using errcode = 'check_violation'; end if;
+  if p_action = 'sent' then
+    update public.billing_notices set status = 'sent', sent_at = now(), last_result = 'sent-confirmed-by-person', resolved_by = p_resolved_by, resolution_note = left(btrim(p_note), 500), resolved_at = now() where id = p_id returning * into v_notice;
+  elsif p_action = 'resend' then
+    update public.billing_notices
+       set status = 'pending', request_epoch = request_epoch + 1, first_request_at = null, attempts = 0, last_result = null, last_error = null, delivery_uncertain_at = null,
+           resolved_by = p_resolved_by, resolution_note = left(btrim(p_note), 500), resolved_at = now()
+     where id = p_id returning * into v_notice;
+  else
+    update public.billing_notices set status = 'abandoned', resolved_by = p_resolved_by, resolution_note = left(btrim(p_note), 500), resolved_at = now() where id = p_id returning * into v_notice;
+  end if;
+  return v_notice;
 end;
 $function$;
 
@@ -651,6 +707,7 @@ revoke all on function public.cancel_sumit_subscription(uuid, uuid, text, jsonb)
 revoke all on function public.enqueue_due_notices() from public, anon, authenticated;
 revoke all on function public.claim_pending_notices(integer, interval) from public, anon, authenticated;
 revoke all on function public.finish_notice(uuid, text, text) from public, anon, authenticated;
+revoke all on function public.resolve_notice(uuid, text, uuid, text) from public, anon, authenticated;
 revoke all on function public.claim_charge_attempt(uuid, uuid, text, integer, text, integer, timestamptz, timestamptz, timestamptz, text, boolean) from public, anon, authenticated;
 revoke all on function public.apply_charge_outcome(uuid, text, text, text, text, text, text, jsonb, jsonb, text, boolean, text, uuid, text, boolean) from public, anon, authenticated;
 grant execute on function public.replace_payment_method(uuid, uuid, text, text, text) to service_role;
@@ -660,5 +717,6 @@ grant execute on function public.cancel_sumit_subscription(uuid, uuid, text, jso
 grant execute on function public.enqueue_due_notices() to service_role;
 grant execute on function public.claim_pending_notices(integer, interval) to service_role;
 grant execute on function public.finish_notice(uuid, text, text) to service_role;
+grant execute on function public.resolve_notice(uuid, text, uuid, text) to service_role;
 grant execute on function public.claim_charge_attempt(uuid, uuid, text, integer, text, integer, timestamptz, timestamptz, timestamptz, text, boolean) to service_role;
 grant execute on function public.apply_charge_outcome(uuid, text, text, text, text, text, text, jsonb, jsonb, text, boolean, text, uuid, text, boolean) to service_role;

@@ -38,7 +38,11 @@ describe("the customer notice sender: the key alone starts nothing", () => {
     expect(send).toHaveBeenCalledTimes(1);
     expect((send as unknown as { mock: { calls: unknown[][] } }).mock.calls[0][1]).toEqual(message);
 
-    const failing = vi.fn(async () => ({ status: "failed" as const, error: "The domain is not verified", retryable: false })) as unknown as Send;
+    const failing = vi.fn(async () => ({ status: "failed" as const, error: "The domain is not verified", retryable: false, outcomeUnknown: false })) as unknown as Send;
     expect(await sendTransactionalNotice(message, { EMAIL_NOTICES_ENABLED: "true", RESEND_API_KEY: KEY }, failing)).toEqual({ status: "failed", error: "The domain is not verified" });
+
+    // no answer / a server error: the provider may have accepted it - reported as uncertain, never as a plain failure
+    const unknown = vi.fn(async () => ({ status: "failed" as const, error: "The request timed out.", retryable: true, outcomeUnknown: true })) as unknown as Send;
+    expect(await sendTransactionalNotice(message, { EMAIL_NOTICES_ENABLED: "true", RESEND_API_KEY: KEY }, unknown)).toEqual({ status: "uncertain", error: "The request timed out." });
   });
 });
