@@ -85,7 +85,7 @@ create trigger business_subscriptions_set_updated_at before update on public.bus
 create table public.billing_payment_methods (
   id uuid primary key default gen_random_uuid(),
   business_registration_id uuid not null unique references public.business_registrations(id) on delete cascade,
-  owner_id uuid,
+  owner_id uuid not null, -- NOT NULL in the live database (found by the read-only reconciliation on 2026-11-06)
   provider text not null check (provider in ('payme', 'sumit')),
   provider_token text,
   card_mask text,
@@ -147,7 +147,7 @@ revoke all on table public.billing_events from anon, authenticated;
 
 create table public.business_events_log (
   id uuid primary key default gen_random_uuid(),
-  business_registration_id uuid not null references public.business_registrations(id) on delete cascade,
+  business_registration_id uuid references public.business_registrations(id) on delete cascade, -- nullable in the live database (found by the same reconciliation)
   event_type text not null,
   actor_id uuid,
   metadata jsonb not null default '{}'::jsonb,

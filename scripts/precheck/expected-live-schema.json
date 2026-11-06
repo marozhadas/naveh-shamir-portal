@@ -71,7 +71,7 @@
       {
         "type": "uuid",
         "column": "business_registration_id",
-        "nullable": "NO"
+        "nullable": "YES"
       },
       {
         "type": "timestamp with time zone",
@@ -399,7 +399,7 @@
       {
         "type": "uuid",
         "column": "owner_id",
-        "nullable": "YES"
+        "nullable": "NO"
       },
       {
         "type": "text",

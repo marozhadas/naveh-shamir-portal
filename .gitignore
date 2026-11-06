@@ -45,3 +45,6 @@ scripts/sumit-lab/output/
 
 # local billing database test reports and failure diagnostics (local only)
 scripts/billing-db-test/output/
+
+# manual live-database backups and manifests (contain personal data): never committed
+/backups/

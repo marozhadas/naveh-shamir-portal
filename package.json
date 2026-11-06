@@ -12,7 +12,10 @@
     "billing:db-test": "vitest run --config scripts/billing-db-test/vitest.config.ts",
     "email:check": "node scripts/resend-check/check.mjs",
     "email:send-one": "node scripts/resend-check/send-one.mjs",
-    "inventory": "node scripts/inventory/migration-inventory.mjs"
+    "inventory": "node scripts/inventory/migration-inventory.mjs",
+    "backup:manifest": "node scripts/backup/backup-check.mjs snapshot",
+    "backup:verify": "node scripts/backup/backup-check.mjs verify",
+    "backup:compare": "node scripts/backup/backup-check.mjs compare"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.4",
