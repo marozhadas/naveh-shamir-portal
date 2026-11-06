@@ -22,20 +22,23 @@
    המשתנה חי רק בחלון הזה. הכלי קורא אותו מהסביבה בלבד, לא מדפיס ולא כותב אותו לקובץ, ומסרב לכל מארח שאינו של Supabase.
 
 ## הייצוא (סמוך למיגרציה, ללא פעילות באתר בין השלבים)
-```bash
-npm run backup:manifest -- --out backups/pre.json
-npx supabase db dump --db-url "$LIVE_DB_URL" -f backups/schema.sql
-npx supabase db dump --db-url "$LIVE_DB_URL" -f backups/data.sql --data-only
-npm run backup:manifest -- --out backups/post.json
-npm run backup:compare -- backups/pre.json backups/post.json
+**מיקום הקבצים: `C:\LiveBackups\naveh-shamir\2026-11-06`** (תיקייה חדשה). היא מחוץ ל-Git, מחוץ לתיקיית הפרויקט (D:\סטודיו 2025, שמסונכרנת ל-Drive), מחוץ ל-`C:\Users\HOME\OneDrive` ומחוץ ל-`G:`. אל תשמרי את הקבצים בתיקיית הפרויקט (`backups/` מוחרגת מ-Git אך לא מסנכרון).
+```powershell
+$bk = "C:\LiveBackups\naveh-shamir\2026-11-06"; New-Item -ItemType Directory -Force $bk | Out-Null
+npm run backup:manifest -- --out "$bk\pre.json"
+npx supabase db dump --db-url $env:LIVE_DB_URL -f "$bk\schema.sql"
+npx supabase db dump --db-url $env:LIVE_DB_URL -f "$bk\data.sql" --data-only
+npm run backup:manifest -- --out "$bk\post.json"
+npm run backup:compare -- "$bk\pre.json" "$bk\post.json"
 ```
-(ב-PowerShell במקום `"$LIVE_DB_URL"` כתבי `$env:LIVE_DB_URL`.) **אל תוסיפי `--use-copy`:** הכלי טוען רק INSERT, וברירת המחדל של ה-CLI היא INSERT.
+**אל תוסיפי `--use-copy`:** הכלי טוען רק INSERT, וברירת המחדל של ה-CLI היא INSERT.
+**מה כלול:** סכמת `public` בלבד, כל 24 הטבלאות שבה (`admin_audit_log`, `admin_notification_*`, `billing_*`, `business_*`, `community_news`, `contact_messages`, `essential_numbers`, `events`, `hero_gallery_images`, `marketplace_listings`, `neighborhood_whatsapp_groups`, `profiles`, `rate_limit_hits`, `site_content_pages`) עם הפונקציות, הטריגרים, מדיניות RLS וההרשאות שלהן; ב-`data.sql` כל השורות של הטבלאות האלה. **לא כלול:** `auth`, `storage`, סכמות של תוספים, תפקידים מותאמים. **`data.sql` מכיל מידע אישי** (פרטי עסקים ובעלים, הודעות יצירת קשר): לא לפתוח, לא להציג ולא לשתף.
 - `pre` ו-`post` נלקחים לפני ואחרי הייצוא. אם הם **זהים**, שום דבר לא נכתב בין לבין, ולכן הנתונים בקבצים שווים למניפסט. אם הם שונים, חוזרים על הכל.
 - כל מניפסט נלקח בטרנזקציה אחת **לקריאה בלבד** (`repeatable read`) שמתבטלת בסוף.
 
 ## אימות השחזור
 ```bash
-npm run backup:verify -- --schema backups/schema.sql --data backups/data.sql --manifest backups/post.json
+npm run backup:verify -- --schema "C:\LiveBackups\naveh-shamir\2026-11-06\schema.sql" --data "C:\LiveBackups\naveh-shamir\2026-11-06\data.sql" --manifest "C:\LiveBackups\naveh-shamir\2026-11-06\post.json"
 docker stop pg-verify
 ```
 תוצאה תקינה: `RESTORE PROVEN: N tables restored ... every row count and content hash equals the manifest`.
