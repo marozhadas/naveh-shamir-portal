@@ -1,52 +1,39 @@
 # גיבוי ידני של המסד החי, עם הוכחת שחזור (לפני כל מיגרציה חיה)
 
-תאריך: 2026-11-06. **המסמך לא הופעל.** לא בוצע שום ייצוא, והסקריפטים לא נגעו במסד החי. הארגון בתוכנית **Free** (נבדק מול ה-API של Supabase): אין גיבוי אוטומטי, ולכן הגיבוי הזה הוא ה"גיבוי הזמין" היחיד, ללא שדרוג בתשלום.
+הארגון בתוכנית **Free** (אין גיבוי אוטומטי), ולכן זה ה"גיבוי הזמין" היחיד, ללא שדרוג בתשלום.
+**בוצע ב-2026-11-09 (ראי "תוצאת הריצה" בסוף).** הנוהל כאן הוא מה שהורץ בפועל.
 
 ## מה הדרך הזו נותנת, ומה לא
-- **נותנת:** קובצי SQL (סכמה ונתונים של סכמת `public`) שנוצרו על ידך במחשב שלך, **ו"מניפסט"**: לכל טבלה מספר שורות וגיבוב של התוכן (ללא נתוני שורות). הפקודה `backup:verify` משחזרת את הקבצים למסד זמני מקומי, משווה לכל טבלה, ומדפיסה `RESTORE PROVEN` רק אם כל הטבלאות זהות.
-- **לא כוללת:** חשבונות המשתמשים (`auth.users`, סיסמאות, כניסות), קבצים באחסון (Storage), Edge Functions, והגדרות הפרויקט. Supabase מוציאה אותם מכוונה מהייצוא. המיגרציות של החבילה **לא נוגעות** בהם, ולכן גיבוי `public` מכסה את מה שהן משנות. הוא אינו תחליף לגיבוי פרויקט שלם.
-- **רגישות:** הקבצים מכילים נתונים אישיים. התיקייה `backups/` ב-`.gitignore`. שמרי אותם מחוץ לריפו (דיסק מוצפן), ולעולם לא בצ'אט.
+- **נותנת:** קובצי SQL של סכמת `public` (24 טבלאות, פונקציות, טריגרים, מדיניות RLS והרשאות) ונתוניה, **ומניפסט**: לכל טבלה מספר שורות וגיבוב תוכן (ללא נתוני שורות). `backup:verify` משחזר את הקבצים למסד Postgres זמני מקומי, משווה כל טבלה, ומדפיס `RESTORE PROVEN` רק אם הכל זהה.
+- **לא כוללת:** `auth` (חשבונות), `storage` (קבצים ומטא-דאטה), Edge Functions, הגדרות הפרויקט, ו**הגדרות pg_cron** (הג'וב `trial-lifecycle-maintenance-hourly`, `0 * * * *`, `select public.run_trial_lifecycle_maintenance();`, רשום ב-`docs/sumit-stage-2c-activation-package.md`).
+- **שים לב (CLI 3.0.0):** `supabase db dump --data-only` כותב גם שורות של `auth` ו-`storage` (חשבונות, סשנים, טוקנים). לכן `data.sql` **רגיש במיוחד**. הצעד `backup:public-only` מפיק ממנו `data.public.sql` שמכיל רק `public`. את `data.sql` המלא אפשר למחוק או לשמור בנפרד באחסון מוצפן.
+- **רגישות:** הקבצים מכילים נתונים אישיים. לא לפתוח, לא להציג ולא לשתף.
 
-## הכנה חד-פעמית (במחשב שלך)
-1. **Docker Desktop פעיל.** ה-CLI של Supabase מריץ `pg_dump` בתוך קונטיינר, והשחזור המקומי רץ גם הוא בקונטיינר (למחשב הזה אין `pg_dump` או `psql`, והבדיקה בוצעה היום: Docker מותקן אך כבוי).
-2. **מסד Postgres זמני מקומי לאימות:**
-   ```bash
-   docker run --rm -d --name pg-verify -e POSTGRES_PASSWORD=postgres -p 55432:5432 postgres:17
-   ```
-3. **מחרוזת החיבור, בלי להציג אותה ובלי לשלוח אותה לאף אחד:** ב-Dashboard → **Connect** → העתיקי את ה-**Session pooler** (פורט 5432; לא Transaction pooler 6543). הדביקי אותה בשורת PowerShell שמסתירה את הקלט:
-   ```powershell
-   $s = Read-Host "Live DB connection string (hidden)" -AsSecureString
-   $env:LIVE_DB_URL = [System.Net.NetworkCredential]::new('', $s).Password
-   $env:TEST_DATABASE_URL = "postgres://postgres:postgres@127.0.0.1:55432/postgres"
-   ```
-   המשתנה חי רק בחלון הזה. הכלי קורא אותו מהסביבה בלבד, לא מדפיס ולא כותב אותו לקובץ, ומסרב לכל מארח שאינו של Supabase.
+## מיקום
+`C:\LiveBackups\naveh-shamir\2026-11-06`: מחוץ ל-Git, מחוץ לתיקיית הפרויקט (D:\ שמסונכרנת ל-Drive), מחוץ ל-OneDrive ול-`G:`.
 
-## הייצוא (סמוך למיגרציה, ללא פעילות באתר בין השלבים)
-**מיקום הקבצים: `C:\LiveBackups\naveh-shamir\2026-11-06`** (תיקייה חדשה). היא מחוץ ל-Git, מחוץ לתיקיית הפרויקט (D:\סטודיו 2025, שמסונכרנת ל-Drive), מחוץ ל-`C:\Users\HOME\OneDrive` ומחוץ ל-`G:`. אל תשמרי את הקבצים בתיקיית הפרויקט (`backups/` מוחרגת מ-Git אך לא מסנכרון).
-```powershell
-$bk = "C:\LiveBackups\naveh-shamir\2026-11-06"; New-Item -ItemType Directory -Force $bk | Out-Null
-npm run backup:manifest -- --out "$bk\pre.json"
-npx supabase db dump --db-url $env:LIVE_DB_URL -f "$bk\schema.sql"
-npx supabase db dump --db-url $env:LIVE_DB_URL -f "$bk\data.sql" --data-only
-npm run backup:manifest -- --out "$bk\post.json"
-npm run backup:compare -- "$bk\pre.json" "$bk\post.json"
-```
-**אל תוסיפי `--use-copy`:** הכלי טוען רק INSERT, וברירת המחדל של ה-CLI היא INSERT.
-**מה כלול:** סכמת `public` בלבד, כל 24 הטבלאות שבה (`admin_audit_log`, `admin_notification_*`, `billing_*`, `business_*`, `community_news`, `contact_messages`, `essential_numbers`, `events`, `hero_gallery_images`, `marketplace_listings`, `neighborhood_whatsapp_groups`, `profiles`, `rate_limit_hits`, `site_content_pages`) עם הפונקציות, הטריגרים, מדיניות RLS וההרשאות שלהן; ב-`data.sql` כל השורות של הטבלאות האלה. **לא כלול:** `auth`, `storage`, סכמות של תוספים, תפקידים מותאמים. **`data.sql` מכיל מידע אישי** (פרטי עסקים ובעלים, הודעות יצירת קשר): לא לפתוח, לא להציג ולא לשתף.
-- `pre` ו-`post` נלקחים לפני ואחרי הייצוא. אם הם **זהים**, שום דבר לא נכתב בין לבין, ולכן הנתונים בקבצים שווים למניפסט. אם הם שונים, חוזרים על הכל.
-- כל מניפסט נלקח בטרנזקציה אחת **לקריאה בלבד** (`repeatable read`) שמתבטלת בסוף.
+## הנוהל (PowerShell: להשתמש ב-`npx.cmd` וב-`npm.cmd`, כי `npx.ps1` חסום במחשב)
+1. **Docker Desktop פעיל** (ה-CLI מריץ `pg_dump` בקונטיינר, והאימות רץ בקונטיינר Postgres 17).
+2. **התחברות חד-פעמית של ה-CLI** (דורשת דפדפן ואישור): `npx.cmd supabase login`, ואז בתיקיית עבודה מחוץ לפרויקט (`C:\LiveBackups\naveh-shamir\cli-work`): `npx.cmd supabase link --project-ref nzhbwbbxnrcaiubgpjlc`. אין צורך בסיסמת מסד: ה-CLI יוצר תפקיד התחברות זמני `cli_login_postgres` (תוקף שעה).
+3. **מסד האימות המקומי:** `docker run --rm -d --name pg-verify -e POSTGRES_PASSWORD=postgres -p 127.0.0.1:55432:5432 postgres:17`
+4. **מניפסט לפני** (קריאה בלבד): `LIVE_DB_URL` דורש סיסמה, ולכן בהרצה הזו הוא הופק בשאילתת SELECT אחת דרך חיבור הקריאה-בלבד של ה-MCP (אותה נוסחת גיבוב כמו `buildManifest`: ספירה ו-`md5` מצטבר של `md5(שורה::text)` ב-`TimeZone=UTC`).
+5. **הייצוא** (מתיקיית העבודה, ללא סיסמה): `npx.cmd supabase db dump --linked -f <תיקייה>\schema.sql` ו-`npx.cmd supabase db dump --linked --data-only -f <תיקייה>\data.sql`. אל תוסיפי `--use-copy`.
+6. **מניפסט אחרי** ו-`npm.cmd run backup:compare -- pre.json post.json`: זהים = לא נכתב דבר בין לבין.
+7. **סינון ל-public:** `npm.cmd run backup:public-only -- --data <תיקייה>\data.sql --out <תיקייה>\data.public.sql`
+8. **אימות שחזור:** `$env:TEST_DATABASE_URL = "postgres://postgres:postgres@127.0.0.1:55432/postgres"` ואז `npm.cmd run backup:verify -- --schema <תיקייה>\schema.sql --data <תיקייה>\data.public.sql --manifest <תיקייה>\post.json`
+9. `docker stop pg-verify`.
 
-## אימות השחזור
-```bash
-npm run backup:verify -- --schema "C:\LiveBackups\naveh-shamir\2026-11-06\schema.sql" --data "C:\LiveBackups\naveh-shamir\2026-11-06\data.sql" --manifest "C:\LiveBackups\naveh-shamir\2026-11-06\post.json"
-docker stop pg-verify
-```
-תוצאה תקינה: `RESTORE PROVEN: N tables restored ... every row count and content hash equals the manifest`.
-כל כשל מודפס עם הסיבה (משפט SQL שנכשל, טבלה חסרה, מספר שורות שונה, תוכן שונה) ויוצא בקוד שגיאה. **אין להחיל מיגרציה בלי `RESTORE PROVEN`.**
+## מה הכלי עושה בשחזור
+משחזר למסד זמני מקומי עם תחליפים לסכמת `auth` (טבלה ריקה, `auth.uid()`), לתפקידי Supabase, ולסכמת `extensions`. דילוג מפורש (ומדווח, לא שקט) על משפטים שקיימים רק בפלטפורמה: `pg_cron`, `supabase_vault`, פרסום `supabase_realtime`. הסכמה נטענת בקפדנות (השגיאה הראשונה עוצרת). הנתונים נטענים בלי בדיקת מפתחות זרים (`auth.users` אינו בגיבוי). הקבצים נקראים ללא שינוי של ערכי טקסט (ירידות שורה `\r\n`, גרשיים, שורות שמתחילות ב-`\`).
 
-## מה נבדק, ומה לא
-- נבדק מקומית (`backup-check.dbtest.ts` על Postgres 17 ו-18, ו-`backup-tooling.guard.test.ts`): שחזור נאמן מוכח; שורה שאבדה, ערך ששונה, סכמה שבורה ו-COPY נדחים; המניפסט אינו מכיל נתוני שורות; ה-URL לא מודפס ולא נכתב; מארח שאינו Supabase, או פורט 6543, נדחים.
-- **נבדק גם מול `pg_dump` אמיתי (2026-11-06):** על מסד דמה מקומי (Postgres 17.11 בקונטיינר) הופקו `pg_dump --schema-only` ו-`--data-only --inserts` אמיתיים (כולל שורות `\restrict`, `CREATE SCHEMA public`, מערכים, jsonb ועברית), והכלי הדפיס `RESTORE PROVEN`. זו אינה בדיקה מול המסד החי.
-- **לא נבדק:** מול קובץ שנוצר בפועל על ידי `supabase db dump` מהמסד החי (ה-CLI עוטף `pg_dump` ומסנן סכמות של Supabase). בבדיקות היחידה רצו גם מול קובץ בצורת dump שנכתב ידנית. אם הדמפ האמיתי כולל משהו שהתחליפים (roles, `auth.uid()`, סכמת `auth` ריקה) אינם מכסים, הכלי ייכשל ויציין את המשפט המדויק, ולא ידווח הצלחה.
-- הסכמה נטענת בקפדנות: השגיאה הראשונה עוצרת. הנתונים נטענים כמו בשחזור נתונים בלבד (בלי בדיקת מפתחות זרים), כי `auth.users` אינו בגיבוי.
-- חיבור ל-Supabase משתמש ב-SSL בלי אימות שרשרת תעודות (`rejectUnauthorized: false`), כמקובל בחיבורי Node ל-Supabase, ולכן הוא מוגבל לקריאה בלבד ולמארחי Supabase בלבד.
+## תוצאת הריצה (2026-11-09)
+- **פלט האימות:** `RESTORE PROVEN: 24 tables restored ... every row count and content hash equals the manifest.` שלושה משפטים של הפלטפורמה דולגו (`pg_cron`, `supabase_vault`, `ALTER PUBLICATION supabase_realtime`).
+- **מניפסטים לפני ואחרי:** זהים.
+- **קבצים (בתיקייה):** `schema.sql` (79,084 בתים), `data.sql` (206,629; כולל auth ו-storage), `data.public.sql` (160,070; public בלבד), `pre.json`, `post.json`.
+- **הבדל שנמצא ותוקן בכלי תוך כדי:** הניקוי הראשון של הכלי החליף `\r\n` ל-`\n` בתוך ערכי טקסט, וחמש טבלאות נכשלו באימות ("same row count but the content differs"). התיקון מוגן בבדיקה (`backup-tooling.guard.test.ts`).
+- **תפקיד זמני במסד החי:** `cli_login_postgres` נוצר על ידי ה-CLI, `rolcanlogin=true`, `rolvaliduntil` שעה אחרי היצירה (כבר פג). הוא לא נמחק.
+
+## מגבלות
+- נבדק מקומית (Postgres 17 ו-18): שחזור נאמן מוכח; שורה שאבדה, ערך ששונה, סכמה שבורה ו-COPY נדחים; ערכי טקסט עם `\r\n` נשמרים; המניפסט אינו מכיל נתוני שורות.
+- חיבור ישיר בסיסמה (`LIVE_DB_URL`) משתמש ב-SSL בלי אימות שרשרת תעודות (`rejectUnauthorized: false`), מוגבל למארחי Supabase ולקריאה בלבד. בהרצה הזו לא נעשה בו שימוש.
+- ספירת הגיבוב אינה מוכיחה כל סוג נתון (למשל עמודות שמופיעות אחרת במסד אחר); היא הוכחה לטבלאות של הפרויקט הזה בלבד.

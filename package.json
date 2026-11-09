@@ -14,7 +14,8 @@
     "email:send-one": "node scripts/resend-check/send-one.mjs",
     "inventory": "node scripts/inventory/migration-inventory.mjs",
     "backup:manifest": "node scripts/backup/backup-check.mjs snapshot",
-    "backup:verify": "node scripts/backup/backup-check.mjs verify",
+    "backup:public-only": "node scripts/backup/backup-check.mjs public-only",
+    "backup:verify":"node scripts/backup/backup-check.mjs verify",
     "backup:compare": "node scripts/backup/backup-check.mjs compare"
   },
   "dependencies": {

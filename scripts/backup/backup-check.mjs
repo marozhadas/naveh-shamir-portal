@@ -89,12 +89,79 @@ export function compareManifests(expected, actual) {
 }
 
 /** psql meta-commands (for example the \restrict lines of newer pg_dump versions) are not SQL. */
+/**
+ * Statements that exist only on the Supabase platform and cannot be restored into a plain Postgres: the extensions that ship only with Supabase
+ * (pg_cron, supabase_vault) and the realtime publication. They are skipped by name and REPORTED, never silently: the verdict lists every skipped line.
+ * (pg_cron's job definitions live in the cron schema, outside the public dump: they are not part of this backup.)
+ */
+const PLATFORM_ONLY = [/^CREATE EXTENSION IF NOT EXISTS "(pg_cron|supabase_vault|pg_graphql|pgsodium|pg_net)"/i, /^COMMENT ON EXTENSION "(pg_cron|supabase_vault|pg_graphql|pgsodium|pg_net)"/i, /^ALTER PUBLICATION "supabase_realtime"/i, /^CREATE PUBLICATION "supabase_realtime"/i];
+/**
+ * Walks the dump line by line and decides per line whether it is a top-level statement line - never one inside a string literal (a text value
+ * may legitimately span lines, contain "\r\n", or start a line with a backslash or with the words CREATE SCHEMA). Line endings are preserved exactly.
+ */
+function walkLines(text, visit) {
+  let inString = false;
+  const out = [];
+  for (const line of text.split("\n")) {
+    const bare = line.endsWith("\r") ? line.slice(0, -1) : line;
+    const result = inString ? line : visit(bare, line);
+    if (result !== null) out.push(result);
+    if ((line.match(/'/g) ?? []).length % 2 === 1) inString = !inString;
+  }
+  return out;
+}
+
+export const skippedPlatformLines = (text) => {
+  const skipped = [];
+  walkLines(text, (bare, line) => {
+    if (PLATFORM_ONLY.some((pattern) => pattern.test(bare))) skipped.push(bare.slice(0, 90));
+    return line;
+  });
+  return skipped;
+};
+
 export function cleanDumpSql(text) {
-  return text
-    .split(/\r?\n/)
-    .filter((line) => !line.startsWith("\\") && !/^SET transaction_timeout/i.test(line)) // transaction_timeout exists only from Postgres 17
-    .join("\n")
-    .replace(/^CREATE SCHEMA (?!IF NOT EXISTS)/gim, "CREATE SCHEMA IF NOT EXISTS ");
+  return walkLines(text, (bare, line) => {
+    if (bare.startsWith("\\") || /^SET transaction_timeout/i.test(bare)) return null; // transaction_timeout exists only from Postgres 17
+    if (PLATFORM_ONLY.some((pattern) => pattern.test(bare))) return null;
+    return line.replace(/^CREATE SCHEMA (?!IF NOT EXISTS)/i, "CREATE SCHEMA IF NOT EXISTS ");
+  }).join("\n");
+}
+
+/**
+ * `supabase db dump --data-only` (CLI 3.x) also writes the rows of the auth and storage schemas (accounts, sessions, tokens, files metadata).
+ * The public backup keeps only INSERTs into "public"."..." plus the settings statements; sequence resets of other schemas are dropped too.
+ * The split is aware of string literals and comments (a ';' inside a value or a comment ends nothing). Returns the kept SQL and counts per schema.
+ */
+export function publicOnlyData(text) {
+  const statements = [];
+  let current = "";
+  let inString = false;
+  let inComment = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    current += ch;
+    if (inComment) {
+      if (ch === "\n") inComment = false;
+    } else if (!inString && ch === "-" && text[i + 1] === "-") inComment = true;
+    else if (ch === "'") inString = !inString;
+    else if (ch === ";" && !inString) {
+      statements.push(current);
+      current = "";
+    }
+  }
+  if (current.trim()) statements.push(current);
+  const kept = [];
+  const dropped = {};
+  for (const statement of statements) {
+    const body = statement.replace(/^(\s|--[^\n]*\n)+/, "");
+    const insert = body.match(/^INSERT INTO "([a-z_]+)"\."[a-z_]+"/);
+    const setval = body.match(/^SELECT pg_catalog\.setval\('"?([a-z_]+)"?\./i);
+    const schema = insert ? insert[1] : setval ? setval[1] : null;
+    if (schema && schema !== "public") dropped[schema] = (dropped[schema] ?? 0) + 1;
+    else kept.push(statement);
+  }
+  return { sql: kept.join(""), dropped };
 }
 
 export const STUB_SQL = `
@@ -147,7 +214,7 @@ export async function restoreCheck({ adminUrl, schemaSql, dataSql, expected }) {
         return { ok: false, problems: [`the data dump could not be restored: ${error.message}`], restored: null };
       }
       const restored = await buildManifest(client);
-      return { ...compareManifests(expected, restored), restored };
+      return { ...compareManifests(expected, restored), restored, skipped: skippedPlatformLines(schemaSql) };
     } finally {
       await client.end();
     }
@@ -172,6 +239,15 @@ async function main(argv) {
     console.log(`Manifest written to ${out}: ${Object.keys(manifest.tables).length} tables, ${Object.values(manifest.tables).reduce((sum, t) => sum + t.rows, 0)} rows (server ${manifest.serverVersion}). No row data in it.`);
     return 0;
   }
+  if (command === "public-only") {
+    const input = option("--data");
+    const out = option("--out");
+    if (!input || !out) throw new Error("usage: public-only --data <data.sql> --out <data.public.sql>");
+    const { sql, dropped } = publicOnlyData(readFileSync(input, "utf8"));
+    writeFileSync(out, sql);
+    console.log(`Wrote ${out}. Dropped statements of other schemas: ${Object.entries(dropped).map(([schema, n]) => `${schema}=${n}`).join(", ") || "none"}. The input file is untouched.`);
+    return 0;
+  }
   if (command === "verify") {
     const schema = option("--schema");
     const data = option("--data");
@@ -179,7 +255,10 @@ async function main(argv) {
     if (!schema || !data) throw new Error("usage: verify --schema <schema.sql> --data <data.sql> [--manifest <manifest.json>]");
     const expected = JSON.parse(readFileSync(manifestFile, "utf8"));
     const verdict = await restoreCheck({ adminUrl: process.env.TEST_DATABASE_URL, schemaSql: readFileSync(schema, "utf8"), dataSql: readFileSync(data, "utf8"), expected });
-    if (verdict.ok) console.log(`RESTORE PROVEN: ${Object.keys(expected.tables).length} tables restored into a throw-away local database, every row count and content hash equals the manifest (taken ${expected.takenAt}).`);
+    if (verdict.ok) {
+      console.log(`RESTORE PROVEN: ${Object.keys(expected.tables).length} tables restored into a throw-away local database, every row count and content hash equals the manifest (taken ${expected.takenAt}).`);
+      if (verdict.skipped?.length) console.log(`Platform-only statements skipped (not restorable outside Supabase): ${verdict.skipped.length}\n${verdict.skipped.map((line) => `  ${line}`).join("\n")}`);
+    }
     else {
       console.error("RESTORE NOT PROVEN:");
       for (const problem of verdict.problems) console.error(`  - ${problem}`);
