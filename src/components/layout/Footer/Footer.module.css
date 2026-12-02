@@ -125,3 +125,65 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* ── 2027 redesign: a rounded ink slab with a giant ghost wordmark ─────────────────────────── */
+.footer {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  margin: var(--space-8) 12px 12px;
+  border-radius: var(--radius-2xl);
+  background:
+    radial-gradient(50% 80% at 100% 0%, rgba(159, 220, 247, 0.14), transparent 60%),
+    radial-gradient(40% 60% at 0% 100%, rgba(196, 239, 58, 0.12), transparent 60%),
+    var(--footer-bg, var(--ink-950));
+  padding-top: var(--space-20);
+}
+
+.megaWord {
+  position: relative;
+  z-index: -1;
+  max-width: 1280px;
+  margin: var(--space-10) auto 0;
+  font-size: clamp(80px, 15.5vw, 240px);
+  font-weight: var(--fw-black);
+  line-height: 1;
+  letter-spacing: -0.04em;
+  white-space: nowrap;
+  text-align: center;
+  color: transparent;
+  -webkit-text-stroke: 1.5px rgba(255, 255, 255, 0.14);
+  user-select: none;
+}
+
+.columnTitle {
+  color: var(--lime-400);
+  font-size: 13px;
+  letter-spacing: 0.08em;
+}
+
+.linkList {
+  gap: 6px;
+  font-size: 17px;
+}
+
+.linkList a:hover {
+  color: var(--lime-400);
+}
+
+.brandDescription {
+  font-size: 16px;
+  max-width: 300px;
+}
+
+.bottomBar {
+  border-top-color: rgba(255, 255, 255, 0.12);
+}
+
+@media (max-width: 880px) {
+  .footer {
+    margin: var(--space-4) 8px 8px;
+    border-radius: var(--radius-xl);
+    padding-top: var(--space-12);
+  }
+}

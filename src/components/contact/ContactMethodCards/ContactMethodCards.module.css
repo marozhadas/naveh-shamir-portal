@@ -26,7 +26,7 @@
 
 .whatsappIconWrap {
   background: var(--green-100);
-  color: #25d366;
+  color: var(--navy-900);
 }
 
 .emailIconWrap {

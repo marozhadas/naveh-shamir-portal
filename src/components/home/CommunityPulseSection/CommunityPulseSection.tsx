@@ -1,35 +1,45 @@
-import { ArrowLeft, CalendarX, Newspaper } from "lucide-react";
-import { Button } from "@/components/ui/Button";
+import Link from "next/link";
+import { Newspaper } from "lucide-react";
 import type { EventCardContentSettings } from "@/editor/schemas/events.schema";
 import type { CommunityNewsRow } from "@/types/community-news";
-import { CompactEventCard } from "./CompactEventCard";
 import { NewsSlider } from "./NewsSlider";
 import styles from "./CommunityPulseSection.module.css";
 
 type CommunityPulseSectionProps = {
-  /** Soonest published, not-yet-past events (already selected by the caller, up to 3) — empty when there are none. */
-  events: EventCardContentSettings[];
+  /**
+   * Still passed by ConnectedUpcomingEvents, but no longer shown here: the Figma design (Frame 4) puts the
+   * news card next to an updates board in this spot, with no events list. Events stay on /events.
+   */
+  events?: EventCardContentSettings[];
   /** Latest published articles, newest first (up to HOMEPAGE_NEWS_COUNT) — the full archive lives on /news. */
   newsItems: CommunityNewsRow[];
-  eventsHref: string;
-  eventsButtonLabel: string;
+  eventsHref?: string;
+  eventsButtonLabel?: string;
 };
 
+const DATE_FORMATTER = new Intl.DateTimeFormat("he-IL", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "Asia/Jerusalem" });
+
+/** "02.12.2026", as in the Figma updates board. */
+function formatBoardDate(isoTimestamp: string): string {
+  return DATE_FORMATTER.format(new Date(isoTimestamp)).replace(/\//g, ".");
+}
+
 /**
- * One connected card: the news slider (big image, caption card with the title + a link to the
- * full article) on the right and a short list of upcoming events (up to 3) on the left, so the two
- * read as a single "what's happening" unit.
+ * Figma layout: a big image card on the right that fades between the latest articles (subtle arrows to move between
+ * them), and a "לוח עדכונים" panel on the left listing the articles after the newest as short text items (title,
+ * publish date, excerpt), each linking to the full article.
  */
-export function CommunityPulseSection({ events, newsItems, eventsHref, eventsButtonLabel }: CommunityPulseSectionProps) {
+export function CommunityPulseSection({ newsItems }: CommunityPulseSectionProps) {
+  const [featured, ...rest] = newsItems;
+
   return (
-    <section id="events" className={styles.section} aria-labelledby="community-pulse-heading">
-      <h2 id="community-pulse-heading" className="sr-only">
-        הדופק השכונתי
+    <section id="updates" className={styles.section} aria-labelledby="updates-heading">
+      <h2 id="updates-heading" className="sr-only">
+        חדשות ועדכונים מהשכונה
       </h2>
-      <div className={styles.card}>
-        <div className={`${styles.column} ${styles.newsColumn}`}>
-          <h3 className={styles.columnTitle}>חדשות השכונה</h3>
-          {newsItems.length > 0 ? (
+      <div className={styles.layout}>
+        <div className={styles.newsColumn}>
+          {featured ? (
             <NewsSlider items={newsItems} />
           ) : (
             <div className={styles.emptyState} role="status">
@@ -39,28 +49,31 @@ export function CommunityPulseSection({ events, newsItems, eventsHref, eventsBut
           )}
         </div>
 
-        <div className={`${styles.column} ${styles.eventsColumn}`}>
-          <h3 className={styles.columnTitle}>האירועים הקרובים בשכונה</h3>
-          {events.length > 0 ? (
-            <div className={styles.eventsList}>
-              {events.map((event) => (
-                <CompactEventCard key={event.id} event={event} />
+        <aside className={styles.board} aria-labelledby="board-heading">
+          <h3 id="board-heading" className={styles.boardTitle}>
+            לוח עדכונים
+          </h3>
+          {rest.length > 0 ? (
+            <ul className={styles.boardList}>
+              {rest.map((article) => (
+                <li key={article.id}>
+                  <Link href={`/news/${article.slug}`} className={styles.boardItem}>
+                    <span className={styles.boardItemTitle}>{article.title}</span>
+                    <span className={styles.boardItemText}>
+                      {article.published_at && <>תאריך פרסום: {formatBoardDate(article.published_at)} | </>}
+                      {article.excerpt}
+                    </span>
+                  </Link>
+                </li>
               ))}
-            </div>
+            </ul>
           ) : (
-            <div className={styles.emptyState} role="status">
-              <CalendarX size={28} strokeWidth={1.5} aria-hidden="true" />
-              <p>אין כרגע אירועים קרובים</p>
-            </div>
+            <p className={styles.boardEmpty}>אין כרגע עדכונים נוספים.</p>
           )}
-          {eventsHref && (
-            <div className={styles.showAllWrap}>
-              <Button href={eventsHref} variant="secondary" fullWidth icon={<ArrowLeft size={15} aria-hidden="true" />}>
-                {eventsButtonLabel}
-              </Button>
-            </div>
-          )}
-        </div>
+          <Link href="/news" className={styles.boardMore}>
+            לכל העדכונים
+          </Link>
+        </aside>
       </div>
     </section>
   );

@@ -114,3 +114,42 @@ button {
     scroll-behavior: auto !important;
   }
 }
+
+/* ── 2027 redesign ───────────────────────────────────────────────────────────────────────── */
+::selection {
+  background: var(--lime-400);
+  color: var(--ink-950);
+}
+
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: 110px;
+}
+
+/* Scroll-driven entrance: any element with .reveal rises in as it enters the viewport. Pure CSS
+   (animation-timeline: view()), so no JS and no layout shift; browsers without support simply
+   show the element as-is. */
+@supports (animation-timeline: view()) {
+  .reveal {
+    animation: reveal-rise linear both;
+    animation-timeline: view();
+    animation-range: entry 0% cover 28%;
+  }
+}
+
+@keyframes reveal-rise {
+  from {
+    opacity: 0;
+    transform: translateY(48px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reveal {
+    animation: none !important;
+  }
+}

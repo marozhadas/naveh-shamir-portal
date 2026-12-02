@@ -109,10 +109,10 @@ export function NewsSlider({ items }: NewsSliderProps) {
         <>
           {/* RTL: "previous" sits on the right edge, "next" on the left. */}
           <button type="button" className={`${styles.control} ${styles.arrow} ${styles.arrowPrev}`} onClick={() => go(active - 1)} aria-label="הכתבה הקודמת">
-            <ChevronRight size={24} aria-hidden="true" />
+            <ChevronRight size={20} strokeWidth={1.75} aria-hidden="true" />
           </button>
           <button type="button" className={`${styles.control} ${styles.arrow} ${styles.arrowNext}`} onClick={() => go(active + 1)} aria-label="הכתבה הבאה">
-            <ChevronLeft size={24} aria-hidden="true" />
+            <ChevronLeft size={20} strokeWidth={1.75} aria-hidden="true" />
           </button>
           <div className={styles.dots}>
             {items.map((article, i) => (
