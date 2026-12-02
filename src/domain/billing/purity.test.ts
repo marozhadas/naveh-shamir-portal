@@ -7,7 +7,7 @@ describe("domain/billing is pure", () => {
   const files = readdirSync(__dirname).filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts"));
 
   it("has the expected modules", () => {
-    expect(files.sort()).toEqual(["billing-schedule.ts", "classify-provider-result.ts", "customer-billing-view.ts", "decide-cancel.ts", "decide-charge-outcome.ts", "decide-due-charge.ts", "israel-time.ts", "notices.ts", "price-decision.ts", "stale-claims.ts"]);
+    expect(files.sort()).toEqual(["billing-schedule.ts", "classify-provider-result.ts", "customer-billing-view.ts", "decide-cancel.ts", "decide-charge-outcome.ts", "decide-due-charge.ts", "israel-time.ts", "notices.ts", "price-decision.ts", "stale-claims.ts", "trial-notices.ts"]);
   });
 
   it.each(files)("%s imports only other pure modules and types, and touches no I/O", (name) => {

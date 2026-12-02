@@ -283,8 +283,8 @@ export default async function AdminBusinessDetailPage({ params }: BusinessDetail
               <dd>{subscriptionSummary.access.canOpenProfile ? "פעיל" : "לא פעיל — מוצג בארכיון ככרטיס בסיסי בלבד"}</dd>
             </div>
             <div>
-              <dt>תגית &quot;עסק מאומת&quot;</dt>
-              <dd>{subscriptionSummary.access.canShowVerifiedBadge ? "מוצגת" : "אינה מוצגת"}</dd>
+              <dt>קידום Premium (עמוד הבית וראשון בעמוד העסקים)</dt>
+              <dd>{subscriptionSummary.access.isPromoted ? "פעיל" : "לא פעיל — רק עסק Premium משלם מקודם, לא בתקופת ניסיון"}</dd>
             </div>
           </dl>
           {subscriptionSummary.access.canOpenProfile ? (

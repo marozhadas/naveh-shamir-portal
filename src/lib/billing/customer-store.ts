@@ -45,7 +45,8 @@ export type CancelRequest = { registrationId: string; ownerId: string; expectedS
 export type CancelPatch = { status: "canceled"; cancel_at_period_end: true; canceled_at: string; current_period_ends_at: string | null; next_billing_at: null };
 export type CancelResult = { canceled: boolean; refusedReason: string | null; openAttemptRemains: boolean };
 
-export type NoticeKind = "charge_failed" | "grace_ended" | "subscription_canceled";
+export type { NoticeKind } from "@/domain/billing/notices";
+import type { NoticeKind } from "@/domain/billing/notices";
 export type NoticeResult = "sent" | "failed" | "uncertain" | "skipped";
 export type NoticeResolution = "sent" | "resend" | "abandon";
 

@@ -16,9 +16,10 @@ describe("registration wizard - step 6 (SUMIT card step: SAVE a card only)", () 
     expect(wizard.match(/const STEP_LABELS = \[[^\]]*\]/)?.[0].split(",").length).toBe(5);
   });
 
-  it("without payment the registration still ends at step 5 and goes to the success page", () => {
-    expect(wizard).toMatch(/router\.push\(`\/business\/register\/success\?plan=\$\{planId\}`\)/);
-    expect(wizard).toMatch(/paymentEnabled \? "המשך לתשלום" : "שליחת העסק לבדיקה"/);
+  it("without payment the registration ends at step 5 and goes to the success page, telling it whether the trial started", () => {
+    expect(wizard).toContain("router.push(`/business/register/success?plan=${planId}${trialQuery}`)");
+    expect(wizard).toContain("result.trialStarted && result.trialEndsAt ? `&trial=started&ends=${encodeURIComponent(result.trialEndsAt)}` : \"\"");
+    expect(wizard).toMatch(/paymentEnabled \? "המשך לתשלום" : "פרסום העסק והתחלת הניסיון"/);
   });
 
   it("with payment, a saved business moves to step 6 instead of the success page", () => {
@@ -89,9 +90,9 @@ describe("the words: a card is only SAVED - no automatic trial, no charge date i
     expect(code).toContain("paymentEnabled ? REVIEW_PAYMENT_CONSENT_ERROR : errors.trialConsent");
     expect(code).toContain('key === "trialConsent" && paymentEnabled) return REVIEW_PAYMENT_CONSENT_LABEL');
     expect(code).toContain("labelForErrorKey(key, paymentEnabled)");
-    // the "30 days" wording survives ONLY on the branch without the card step
+    // the trial wording survives ONLY on the branch without the card step (the no-card trial of 2026-12-02)
     expect(code).toContain(": `בחרו מסלול חיוב (${TRIAL_DAYS} ימי ניסיון חינם בשני המסלולים)`");
-    expect(code).toContain(': "אני מאשר/ת להפעיל את 30 ימי הניסיון לאחר אישור העסק."');
+    expect(code).toContain(": `אני מאשר/ת להתחיל עכשיו ${TRIAL_DAYS} ימי ניסיון חינם, בלי כרטיס אשראי.");
     expect(code).toContain("paymentEnabled ? REVIEW_BILLING_LEGEND :");
     for (const text of [copy.REVIEW_BILLING_LEGEND, copy.REVIEW_PAYMENT_CONSENT_ERROR, copy.REVIEW_PAYMENT_CONSENT_LABEL, copy.REVIEW_PAYMENT_CONSENT, copy.REVIEW_PAYMENT_NOTE]) {
       expect(text).not.toMatch(/30|90|ימי ניסיון חינם|להפעיל את תקופת הניסיון|אוטומטי/);
@@ -105,13 +106,14 @@ describe("the words: a card is only SAVED - no automatic trial, no charge date i
   });
 });
 
-describe("Plus / Premium pages hand the browser only the CompanyID and the PUBLIC key", () => {
+describe("Plus / Premium pages take NO card at registration (business model of 2026-12-02)", () => {
   for (const plan of ["plus", "premium"]) {
-    it(`${plan}: the card step comes from getSumitRegistrationPayment (SUMIT_TEST_EMAILS, test organization) and nothing else`, () => {
+    it(`${plan}: no card step, no key of any kind reaches the browser, and the no-card trial wording is shown`, () => {
       const source = read(plan === "plus" ? "./page.tsx" : "../premium/page.tsx");
-      expect(source).toContain("getSumitRegistrationPayment(sessionUser.email)");
-      expect(source).toContain("payment={payment}");
-      expect(source).toContain("REGISTRATION_PAGE_DISCLAIMER");
+      expect(source).not.toContain("getSumitRegistrationPayment");
+      expect(source).not.toContain("payment={");
+      expect(source).toContain("{NO_CARD_TRIAL_DISCLAIMER}");
+      expect(source).toContain(`{noCardTrialPriceLine("${plan === "plus" ? "Plus" : "Premium"}")}`);
       expect(strip(source)).not.toMatch(/apiKey|SUMIT_API_KEY|process\.env|payme(?!nt)|hostedFieldsKey/i);
       expect(source).not.toContain("עולה לאוויר");
       expect(source).not.toContain("הניסיון מתחיל רק לאחר אישור העסק.\"");
@@ -181,13 +183,13 @@ describe("the SUMIT card form only SAVES the card", () => {
 });
 
 describe("the banner and the plan summary promise no trial while the card step is on", () => {
-  it("Plus and Premium pages and the summary card switch to the save-only wording when the card step exists", () => {
+  it("Plus and Premium pages show the no-card trial; the summary card keeps the save-only wording for the (now unused) card step", () => {
     const plus = read("./page.tsx");
     const premium = read("../premium/page.tsx");
     const flow = read("./RegistrationFlow.tsx");
-    expect(plus).toContain('{payment ? REGISTRATION_BADGE : "30 ימי ניסיון חינם"}');
-    expect(plus).toContain('{payment ? registrationPriceLine("Plus") : "30 ימי ניסיון חינם. מחירי Plus הם מחירי השקה."}');
-    expect(premium).toContain('{payment ? registrationPriceLine("Premium") : "30 ימי ניסיון חינם. מחירי Premium הם מחירי השקה."}');
+    expect(plus).toContain("{TRIAL_DAYS} ימי ניסיון חינם");
+    expect(premium).toContain("{TRIAL_DAYS} ימי ניסיון חינם");
+    expect(plus + premium).not.toMatch(/30 ימי ניסיון/);
     expect(flow).toContain("{payment ? SUMMARY_TRIAL_LINE : `${TRIAL_DAYS} ימי ניסיון חינם`}");
   });
 

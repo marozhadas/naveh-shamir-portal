@@ -13,8 +13,8 @@ describe("startBusinessTrial", () => {
     expect(subscription.trialStartedAt).toBe(now.toISOString());
   });
 
-  it("ends the trial exactly 30 days later, not a calendar month", () => {
-    expect(subscription.trialEndsAt).toBe("2026-07-01T00:00:00.000Z");
+  it("ends the trial exactly 14 days later, not a calendar month", () => {
+    expect(subscription.trialEndsAt).toBe("2026-06-15T00:00:00.000Z");
   });
 
   it("links the subscription to the given business and owner", () => {

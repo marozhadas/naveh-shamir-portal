@@ -186,6 +186,11 @@ describe("Stage 1 guard rails (static)", () => {
       "app/business/trial/page.tsx",
       "components/business-dashboard/SubscriptionStatusCard/SubscriptionStatusCard.tsx",
       "lib/business-owner/payment-resume.ts",
+      // (2026-12-02, business model v2: the "continue the subscription" page of the trial emails - the same experiment gate.)
+      "app/business/dashboard/continue-subscription-actions.ts",
+      "app/business/dashboard/(chrome)/subscription/continue/page.tsx",
+      "components/business-dashboard/ContinueSubscriptionCard/",
+      "repositories/continue-subscription-service.ts",
     ];
     // (Stage 2C: the billing runner and its pure logic. They are wired only to the disabled endpoint route and the admin handling screen - see lib/billing/billing-endpoint.guard.test.ts.)
     const allowed = ["lib/sumit/", "lib/payments/", "domain/payments/", "lib/billing/", "domain/billing/", "app/admin/(protected)/billing/", "app/api/billing/", "app/business/dashboard/sumit-subscription-actions", "repositories/sumit-payment-method-service", "lib/payme/dormant.ts", ...registrationStep];
@@ -199,7 +204,7 @@ describe("Stage 1 guard rails (static)", () => {
     }
   });
 
-  it("the SUMIT save flow is called from ONE place - the registration card action - and from no trial, approval, grace or cron code", () => {
+  it("the SUMIT save flow is called from the registration card action and the 'continue the subscription' service only - and from no approval, grace or cron code", () => {
     const importers: string[] = [];
     for (const file of walk(root)) {
       const rel = path.relative(root, file).replace(/\\/g, "/");
@@ -207,7 +212,7 @@ describe("Stage 1 guard rails (static)", () => {
       if (!/\.(ts|tsx)$/.test(rel) || /\.test\./.test(rel) || rel.startsWith("repositories/sumit-payment-method-service")) continue;
       if (/sumit-payment-method-service/.test(readFileSync(file, "utf8"))) importers.push(rel);
     }
-    expect(importers).toEqual(["app/business/dashboard/sumit-payment-actions.ts"]);
+    expect(importers.sort()).toEqual(["app/business/dashboard/sumit-payment-actions.ts", "repositories/continue-subscription-service.ts"]);
   });
 
   it("the migration is additive, allows 'sumit', keeps provider_token out of SUMIT rows and lives outside any auto-run folder", () => {

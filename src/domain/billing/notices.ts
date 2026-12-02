@@ -7,7 +7,9 @@
  * displayed, and what the customer can do.
  */
 
-export type NoticeKind = "charge_failed" | "grace_ended" | "subscription_canceled";
+import { isTrialNoticeKind, renderTrialNotice, type TrialNoticeKind } from "./trial-notices";
+
+export type NoticeKind = "charge_failed" | "grace_ended" | "subscription_canceled" | TrialNoticeKind;
 
 export type NoticeFacts = {
   kind: NoticeKind;
@@ -35,6 +37,7 @@ function formatAmount(value: unknown): string | null {
 }
 
 export function renderBillingNotice(facts: NoticeFacts): RenderedNotice {
+  if (isTrialNoticeKind(facts.kind)) return renderTrialNotice({ ...facts, kind: facts.kind });
   const name = facts.businessName?.trim() || "העסק שלכם";
   const link = `${facts.siteOrigin.replace(/\/+$/, "")}/business/dashboard/subscription`;
   const signature = "צוות נווה שמיר";

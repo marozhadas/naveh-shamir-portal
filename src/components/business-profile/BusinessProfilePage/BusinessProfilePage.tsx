@@ -43,8 +43,7 @@ type BusinessProfilePageProps = {
  *
  * `isPreview` already means only the owner/admin ever reaches this component for a basic-tier
  * business (see resolve-business-view.ts) — the full saved content (gallery/services/hours) is
- * still shown to them in preview, since nothing is deleted when premium access lapses. Only the
- * verified badge is gated by `access.canShowVerifiedBadge`, never by `business.verified`.
+ * still shown to them in preview while it is kept (until the trial lifecycle purges it).
  */
 export function BusinessProfilePage({
   business,
@@ -77,7 +76,7 @@ export function BusinessProfilePage({
       <main id="main-content" className={styles.main}>
         <div className={styles.container}>
           <BusinessBreadcrumbs businessName={business.name} />
-          <BusinessHero business={business} access={access} />
+          <BusinessHero business={business} />
           {business.promotion && <BusinessPromotionBanner promotion={business.promotion} />}
           {business.gallery && business.gallery.length > 0 && <BusinessGallery images={business.gallery} />}
           <BusinessAbout description={description} highlights={business.highlights} />

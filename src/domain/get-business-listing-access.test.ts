@@ -42,7 +42,6 @@ describe("getBusinessListingAccess", () => {
     expect(access.tier).toBe("basic");
     expect(access.canAppearInArchive).toBe(true);
     expect(access.canOpenProfile).toBe(false);
-    expect(access.canShowVerifiedBadge).toBe(false);
     expect(access.reason).toBe("basic-listing");
   });
 
@@ -58,14 +57,12 @@ describe("getBusinessListingAccess", () => {
     const access = getBusinessListingAccess(makeBusiness({ activePlanId: "plus" }), null, NOW);
     expect(access.tier).toBe("plus");
     expect(access.canOpenProfile).toBe(true);
-    expect(access.canShowVerifiedBadge).toBe(false);
     expect(access.reason).toBe("admin-granted");
   });
 
   it("activePlanId=premium with no subscription at all -> premium, granted by an admin", () => {
     const access = getBusinessListingAccess(makeBusiness({ activePlanId: "premium" }), null, NOW);
     expect(access.tier).toBe("premium");
-    expect(access.canShowVerifiedBadge).toBe(true);
     expect(access.reason).toBe("admin-granted");
   });
 
@@ -74,7 +71,6 @@ describe("getBusinessListingAccess", () => {
     const access = getBusinessListingAccess(makeBusiness({ activePlanId: "premium" }), subscription, NOW);
     expect(access.tier).toBe("premium");
     expect(access.canOpenProfile).toBe(true);
-    expect(access.canShowVerifiedBadge).toBe(true);
     expect(access.reason).toBe("trial-active");
   });
 
@@ -82,7 +78,6 @@ describe("getBusinessListingAccess", () => {
     const subscription = makeSubscription({ status: "trialing", trialEndsAt: "2026-07-01T00:00:00.000Z" });
     const access = getBusinessListingAccess(makeBusiness({ activePlanId: "plus" }), subscription, NOW);
     expect(access.tier).toBe("plus");
-    expect(access.canShowVerifiedBadge).toBe(false);
   });
 
   it("expired trial -> basic regardless of activePlanId (automatic safety net)", () => {
@@ -176,31 +171,28 @@ describe("getBusinessListingAccess", () => {
     expect(access.tier).toBe("basic");
   });
 
-  it("basic never gets the verified badge or the full-profile content flags", () => {
+  it("basic never gets the full-profile content flags", () => {
     const access = getBusinessListingAccess(makeBusiness(), null, NOW);
-    expect(access.canShowVerifiedBadge).toBe(false);
     expect(access.canShowGallery).toBe(false);
     expect(access.canShowServices).toBe(false);
     expect(access.canShowOpeningHours).toBe(false);
   });
 
-  it("premium gets the verified badge and full content flags", () => {
+  it("premium gets the full content flags", () => {
     const access = getBusinessListingAccess(makeBusiness({ activePlanId: "premium" }), makeSubscription({ status: "active" }), NOW);
-    expect(access.canShowVerifiedBadge).toBe(true);
     expect(access.canShowGallery).toBe(true);
     expect(access.canShowServices).toBe(true);
     expect(access.canShowOpeningHours).toBe(true);
     expect(access.canSelfEdit).toBe(true);
   });
 
-  it("plus plan gets the full profile (gallery/services/hours) but never the verified badge or self-edit", () => {
+  it("plus plan gets the full profile (gallery/services/hours) but never self-edit", () => {
     const access = getBusinessListingAccess(makeBusiness({ activePlanId: "plus" }), makeSubscription({ status: "active" }), NOW);
     expect(access.tier).toBe("plus");
     expect(access.canOpenProfile).toBe(true);
     expect(access.canShowGallery).toBe(true);
     expect(access.canShowServices).toBe(true);
     expect(access.canShowOpeningHours).toBe(true);
-    expect(access.canShowVerifiedBadge).toBe(false);
     expect(access.canSelfEdit).toBe(false);
   });
 
@@ -209,14 +201,39 @@ describe("getBusinessListingAccess", () => {
     expect(access.canSelfEdit).toBe(false);
   });
 
-  it("only activePlanId=premium is eligible for homepage-featured placement", () => {
+  it("only a PAYING premium is promoted (homepage + first on the businesses page)", () => {
     const premium = getBusinessListingAccess(makeBusiness({ activePlanId: "premium" }), makeSubscription({ status: "active" }), NOW);
-    expect(premium.canBeHomepageFeatured).toBe(true);
+    expect(premium.isPromoted).toBe(true);
 
     const plus = getBusinessListingAccess(makeBusiness({ activePlanId: "plus" }), makeSubscription({ status: "active" }), NOW);
-    expect(plus.canBeHomepageFeatured).toBe(false);
+    expect(plus.isPromoted).toBe(false);
 
     const basic = getBusinessListingAccess(makeBusiness(), null, NOW);
-    expect(basic.canBeHomepageFeatured).toBe(false);
+    expect(basic.isPromoted).toBe(false);
+  });
+
+  it("a Premium TRIAL gets every Premium feature except the promotion (owner decision 2026-12-02)", () => {
+    const trial = getBusinessListingAccess(
+      makeBusiness({ activePlanId: "premium" }),
+      makeSubscription({ status: "trialing", trialEndsAt: "2026-06-20T00:00:00.000Z" }),
+      NOW,
+    );
+    expect(trial.tier).toBe("premium");
+    expect(trial.canOpenProfile).toBe(true);
+    expect(trial.canSelfEdit).toBe(true);
+    expect(trial.isPromoted).toBe(false);
+  });
+
+  it("a Premium in its grace period, within a canceled paid period, or granted by an admin stays promoted", () => {
+    const premium = makeBusiness({ activePlanId: "premium" });
+    expect(getBusinessListingAccess(premium, makeSubscription({ status: "grace-period", gracePeriodEndsAt: "2026-06-20T00:00:00.000Z" }), NOW).isPromoted).toBe(true);
+    expect(getBusinessListingAccess(premium, makeSubscription({ status: "canceled", cancelAtPeriodEnd: true, currentPeriodEndsAt: "2026-06-20T00:00:00.000Z" }), NOW).isPromoted).toBe(true);
+    expect(getBusinessListingAccess(premium, null, NOW).isPromoted).toBe(true);
+  });
+
+  it("a Premium that is past due or expired is not promoted (it is basic)", () => {
+    const premium = makeBusiness({ activePlanId: "premium" });
+    expect(getBusinessListingAccess(premium, makeSubscription({ status: "past-due" }), NOW).isPromoted).toBe(false);
+    expect(getBusinessListingAccess(premium, makeSubscription({ status: "expired" }), NOW).isPromoted).toBe(false);
   });
 });

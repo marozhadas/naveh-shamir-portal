@@ -123,9 +123,9 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("approving a registration with a saved SUMIT card", () => {
-  it("starts a 30-day trial from the approval, with no provider subscription, and approves + publishes the business", async () => {
+  it("starts a 14-day trial from the approval, with no provider subscription, and approves + publishes the business", async () => {
     const result = await run();
-    expect(result).toMatchObject({ success: true, offerCode: "launch_standard", trialDays: 30, nextBillingAt: "2026-11-21T10:00:00.000Z" });
+    expect(result).toMatchObject({ success: true, offerCode: "launch_standard", trialDays: 14, nextBillingAt: "2026-11-05T10:00:00.000Z" });
 
     expect(subscriptions()).toHaveLength(1);
     expect(subscriptions()[0]).toMatchObject({
@@ -134,10 +134,10 @@ describe("approving a registration with a saved SUMIT card", () => {
       plan_id: "plus",
       status: "trialing",
       trial_started_at: "2026-10-22T10:00:00.000Z",
-      trial_ends_at: "2026-11-21T10:00:00.000Z",
-      next_billing_at: "2026-11-21T10:00:00.000Z", // = the end of the trial: a PLANNED date, nothing reads it to charge
+      trial_ends_at: "2026-11-05T10:00:00.000Z",
+      next_billing_at: "2026-11-05T10:00:00.000Z", // = the end of the trial: a PLANNED date, nothing reads it to charge
       offer_code: "launch_standard",
-      trial_days: 30,
+      trial_days: 14,
       billing_interval: "monthly",
       cancel_at_period_end: false,
       payment_provider: "sumit",
@@ -157,7 +157,7 @@ describe("approving a registration with a saved SUMIT card", () => {
     registration().selected_billing_interval = "yearly";
     registration().plan_tier = "premium";
     expect(await run()).toMatchObject({ success: true });
-    expect(subscriptions()[0]).toMatchObject({ plan_id: "premium", billing_interval: "yearly", next_billing_at: "2026-11-21T10:00:00.000Z" });
+    expect(subscriptions()[0]).toMatchObject({ plan_id: "premium", billing_interval: "yearly", next_billing_at: "2026-11-05T10:00:00.000Z" });
     expect(registration()).toMatchObject({ status: "approved", active_plan_id: "premium" }); // the live plan follows the chosen tier, in the same update as the approval
     expect(Number(subscriptions()[0].price_amount_ils)).toBeGreaterThan(0);
   });
@@ -178,7 +178,7 @@ describe("approving a registration with a saved SUMIT card", () => {
     expect(state.business_events_log).toHaveLength(1);
     expect(state.business_events_log[0]).toMatchObject({ business_registration_id: REGISTRATION_ID, event_type: "trial_started", actor_id: ADMIN });
     const metadata = state.business_events_log[0].metadata as Record<string, unknown>;
-    expect(metadata).toMatchObject({ provider: "sumit", billingConnected: false, trialDays: 30, offerCode: "launch_standard", activatedByAdminApproval: true });
+    expect(metadata).toMatchObject({ provider: "sumit", billingConnected: false, trialDays: 14, offerCode: "launch_standard", activatedByAdminApproval: true });
     expect(JSON.stringify(metadata)).not.toMatch(/7000000001|7000000002|0772|token/i);
   });
 });

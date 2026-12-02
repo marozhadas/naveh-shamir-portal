@@ -5,12 +5,13 @@ import { Footer } from "@/components/layout/Footer";
 import { Button } from "@/components/ui/Button";
 import { defaultFooterSettings } from "@/editor/config/editor-defaults";
 import { SUCCESS_PAYMENT_SAVED } from "@/lib/sumit/registration-copy";
+import { trialStartedLines } from "@/data/trial-lifecycle-copy";
 import styles from "./success.module.css";
 
 const PLAN_NAME: Record<string, string> = { plus: "Plus", premium: "Premium", free: "חינמי" };
 
 type SuccessPageProps = {
-  searchParams: Promise<{ plan?: string; payment?: string }>;
+  searchParams: Promise<{ plan?: string; payment?: string; trial?: string; ends?: string }>;
 };
 
 export async function generateMetadata({ searchParams }: SuccessPageProps): Promise<Metadata> {
@@ -22,7 +23,10 @@ export async function generateMetadata({ searchParams }: SuccessPageProps): Prom
 }
 
 export default async function RegisterSuccessPage({ searchParams }: SuccessPageProps) {
-  const { plan, payment } = await searchParams;
+  const { plan, payment, trial, ends } = await searchParams;
+  // trial=started: the no-card trial of 2026-12-02 really started and the business is live. `ends` is only DISPLAYED
+  // (the real end date lives on the subscription row); an invalid value just drops the date-specific lines.
+  const trialEndsAt = trial === "started" && typeof ends === "string" && !Number.isNaN(Date.parse(ends)) ? ends : null;
   // payment=saved: the card was saved in registration step 6. Nothing is charged or started yet - the business waits for approval.
   const paymentSaved = payment === "saved" && (plan === "plus" || plan === "premium");
   const planName = plan ? (PLAN_NAME[plan] ?? plan) : null;
@@ -38,7 +42,18 @@ export default async function RegisterSuccessPage({ searchParams }: SuccessPageP
       <ConnectedHeader />
       <main id="main-content">
         <div className={styles.container}>
-          <h1 className={styles.title}>{isPremium ? "ההרשמה לחבילת Premium התקבלה" : "ההרשמה התקבלה בהצלחה"}</h1>
+          <h1 className={styles.title}>{trialEndsAt ? "העסק שלכם באוויר!" : isPremium ? "ההרשמה לחבילת Premium התקבלה" : "ההרשמה התקבלה בהצלחה"}</h1>
+          {trialEndsAt ? (
+            <>
+              {planName && <p className={styles.planLine}>מסלול: {planName}</p>}
+              {trialStartedLines(trialEndsAt).map((line) => (
+                <p key={line} className={styles.description}>
+                  {line}
+                </p>
+              ))}
+            </>
+          ) : (
+          <>
           <p className={styles.description}>
             {isPremium
               ? "קיבלנו את פרטי העסק שלכם. לאחר בדיקה ואישור נעדכן אתכם בהמשך תהליך הפעלת החבילה."
@@ -51,9 +66,11 @@ export default async function RegisterSuccessPage({ searchParams }: SuccessPageP
               : isPremium
               ? "העסק כבר מופיע באזור האישי שלכם כממתין לאישור. הפעלת חבילת Premium תתבצע לאחר אישור העסק."
               : hasAccount
-                ? "העסק כבר מופיע באזור האישי שלכם כממתין לאישור. 30 ימי הניסיון עדיין לא התחילו — הם יופעלו רק לאחר אישור העסק והפעלה מפורשת."
-                : "30 ימי הניסיון עדיין לא התחילו. הוא יופעל רק לאחר אישור העסק והפעלה מפורשת."}
+                ? "העסק כבר מופיע באזור האישי שלכם כממתין לאישור. ימי הניסיון עדיין לא התחילו, ונפעיל אותם בהקדם."
+                : "ימי הניסיון עדיין לא התחילו. הם יופעלו לאחר אישור העסק."}
           </p>
+          </>
+          )}
           <div className={styles.actions}>
             {hasAccount && (
               <Button href="/business/dashboard" variant="accent">

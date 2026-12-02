@@ -222,7 +222,7 @@ export default async function AdminRevenuePage({ searchParams }: { searchParams:
                 <span className={styles.kpiValue}>{kpis.trialing.total}</span>
                 <span className={styles.kpiLabel}>בתקופת ניסיון</span>
                 <span className={styles.kpiNote}>
-                  {kpis.trialing.standard} רגילים (30 ימים) · {kpis.trialing.pilot} פיילוט (90 ימים)
+                  {kpis.trialing.standard} רגילים (14 ימים) · {kpis.trialing.pilot} פיילוט (90 ימים)
                 </span>
               </div>
               <div className={`${styles.kpi} ${kpis.failedNow > 0 ? styles.kpiWarn : ""}`}>
@@ -284,7 +284,7 @@ export default async function AdminRevenuePage({ searchParams }: { searchParams:
             <dl className={styles.metricGrid}>
               <div><dt>מנויים משלמים חדשים</dt><dd>{summary.newPayingSubscriptions}</dd></div>
               <div><dt>תקופות ניסיון שהתחילו</dt><dd>{summary.trialsStarted.total} <small>({summary.trialsStarted.standard} רגילים · {summary.trialsStarted.pilot} פיילוט)</small></dd></div>
-              <div><dt>ניסיון → משלם (רגיל, 30 ימים)</dt><dd>{conversionText(summary.conversion.standard)}</dd></div>
+              <div><dt>ניסיון → משלם (רגיל, 14 ימים)</dt><dd>{conversionText(summary.conversion.standard)}</dd></div>
               <div><dt>ניסיון → משלם (פיילוט, 90 ימים)</dt><dd>{conversionText(summary.conversion.pilot)}</dd></div>
               <div><dt>ביטולים</dt><dd>{summary.cancellations}</dd></div>
               <div><dt>חיובים שנכשלו</dt><dd>{summary.failedPayments}</dd></div>
@@ -432,7 +432,7 @@ export default async function AdminRevenuePage({ searchParams }: { searchParams:
         <section className={styles.block} aria-labelledby="trials-heading">
           <h2 id="trials-heading" className={styles.blockTitle}>תקופות ניסיון ({trials.length})</h2>
           <p className={styles.kpiNote}>
-            {computeTrialSplit(data.subscriptions).standard} רגילים (30 ימים) · {computeTrialSplit(data.subscriptions).pilot} פיילוט (90 ימים) בניסיון כרגע. הנתונים לקוחים מה-snapshot שנשמר במנוי, לא מההצעה הנוכחית.
+            {computeTrialSplit(data.subscriptions).standard} רגילים (14 ימים) · {computeTrialSplit(data.subscriptions).pilot} פיילוט (90 ימים) בניסיון כרגע. הנתונים לקוחים מה-snapshot שנשמר במנוי, לא מההצעה הנוכחית.
           </p>
           {trials.length === 0 ? (
             <p className={styles.empty}>עדיין לא הופעלה תקופת ניסיון באף עסק.</p>

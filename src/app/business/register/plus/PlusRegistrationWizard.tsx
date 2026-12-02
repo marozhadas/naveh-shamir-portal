@@ -109,7 +109,7 @@ const FIELD_LABEL: Record<string, string> = {
   publicationConsent: "אישור פרסום הפרטים",
   termsAccepted: "אישור תנאי השימוש",
   privacyConsent: "אישור מדיניות הפרטיות",
-  trialConsent: "אישור 30 ימי הניסיון",
+  trialConsent: `אישור ${TRIAL_DAYS} ימי הניסיון`,
   dashboardAccessConsent: "אישור גישה לאזור האישי",
 };
 
@@ -611,7 +611,8 @@ export function PlusRegistrationWizard({ planId, initialBillingInterval = "month
         setTimeout(() => focusAndReveal("wizard-step-heading"), 0);
         return;
       }
-      router.push(`/business/register/success?plan=${planId}`);
+      const trialQuery = result.trialStarted && result.trialEndsAt ? `&trial=started&ends=${encodeURIComponent(result.trialEndsAt)}` : "";
+      router.push(`/business/register/success?plan=${planId}${trialQuery}`);
       return;
     }
     if (result.status === "validation-error") {
@@ -1484,7 +1485,7 @@ export function PlusRegistrationWizard({ planId, initialBillingInterval = "month
             </Button>
           ) : (
             <Button variant="accent" type="button" disabled={submitting} onClick={handleSubmit}>
-              {submitting ? "בודקים…" : paymentEnabled ? "המשך לתשלום" : "שליחת העסק לבדיקה"}
+              {submitting ? "בודקים…" : paymentEnabled ? "המשך לתשלום" : "פרסום העסק והתחלת הניסיון"}
             </Button>
           )}
         </div>
@@ -1693,7 +1694,7 @@ function ReviewStep({ values, planId, errors, onEdit, onChangeConsent, paymentEn
               aria-invalid={Boolean(errors.trialConsent)}
               aria-describedby={errors.trialConsent ? "trialConsent-error" : undefined}
             />
-            {paymentEnabled ? REVIEW_PAYMENT_CONSENT : "אני מאשר/ת להפעיל את 30 ימי הניסיון לאחר אישור העסק."}
+            {paymentEnabled ? REVIEW_PAYMENT_CONSENT : `אני מאשר/ת להתחיל עכשיו ${TRIAL_DAYS} ימי ניסיון חינם, בלי כרטיס אשראי. בסוף הניסיון העסק ימשיך רק אם אצטרף למנוי, ואחרת יעבור למסלול החינמי.`}
           </label>
           {errors.trialConsent && (
             <p id="trialConsent-error" className={styles.fieldErrorMessage} role="alert">

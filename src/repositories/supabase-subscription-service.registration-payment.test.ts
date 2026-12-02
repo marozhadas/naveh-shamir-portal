@@ -218,16 +218,16 @@ describe("admin approval = activation - activateRegistrationOnApproval", () => {
     return activateRegistrationOnApproval(REGISTRATION_ID, "admin-1");
   }
 
-  it("Regular offer: 30 days; the saved token is the buyer_key; the price comes from the stored plan", async () => {
+  it("Regular offer: 14 days; the saved token is the buyer_key; the price comes from the stored plan", async () => {
     const result = await approve();
     expect(result.success).toBe(true);
     const sent = generateSubscription.mock.calls[0][0] as Record<string, unknown>;
     expect(sent.buyerKey).toBe(TOKEN);
-    expect(sent.startDate).toBe("07/11/2026");
+    expect(sent.startDate).toBe("22/10/2026");
     expect(sent.priceAgorot).toBe(3900);
     expect(sent.merchantSubscriptionId).toBe(REGISTRATION_ID);
-    expect(ops("business_subscriptions", "insert")[0].payload).toMatchObject({ offer_code: "launch_standard", trial_days: 30, status: "trialing", provider_subscription_id: "SUB-123456" });
-    if (result.success) expect(result).toMatchObject({ offerCode: "launch_standard", trialDays: 30 });
+    expect(ops("business_subscriptions", "insert")[0].payload).toMatchObject({ offer_code: "launch_standard", trial_days: 14, status: "trialing", provider_subscription_id: "SUB-123456" });
+    if (result.success) expect(result).toMatchObject({ offerCode: "launch_standard", trialDays: 14 });
   });
 
   it("Pilot offer (chosen by the admin before approving): 90 days", async () => {
@@ -250,7 +250,7 @@ describe("admin approval = activation - activateRegistrationOnApproval", () => {
     expect(order).toEqual(["generate-subscription", "insert-subscription", "update-registration"]);
     expect(ops("business_registrations", "update")[0].payload).toMatchObject({ status: "approved", active_plan_id: "plus", rejection_reason: null });
     const events = ops("business_events_log", "insert")[0].payload as { event_type: string; metadata: Record<string, unknown> }[];
-    expect(events.find((e) => e.event_type === "trial_started")?.metadata).toMatchObject({ activatedByAdminApproval: true, adminId: "admin-1", subPaymeId: "SUB-123456", subStartDate: "07/11/2026", trialDays: 30, offerCode: "launch_standard", priceAmountIls: 39 });
+    expect(events.find((e) => e.event_type === "trial_started")?.metadata).toMatchObject({ activatedByAdminApproval: true, adminId: "admin-1", subPaymeId: "SUB-123456", subStartDate: "22/10/2026", trialDays: 14, offerCode: "launch_standard", priceAmountIls: 39 });
   });
 
   it("approval without a saved buyer_key fails and approves nothing", async () => {

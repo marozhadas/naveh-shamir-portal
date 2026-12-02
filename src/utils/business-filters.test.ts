@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { filterBusinesses, getCategoryCounts, normalizeSearchTerm, sortBusinesses } from "./business-filters";
 import type { Business } from "@/types/business";
 import type { BusinessFilters } from "@/types/business-filters";
+import type { BusinessListingAccess } from "@/types/business-listing-access";
+import { FALLBACK_BASIC_ACCESS } from "@/domain/get-business-listing-access";
 
 function makeBusiness(overrides: Partial<Business>): Business {
   return {
@@ -112,9 +114,21 @@ describe("sortBusinesses", () => {
     makeBusiness({ id: "3", name: "ב עסק", featured: false, createdAt: "2026-06-01T00:00:00+03:00" }),
   ];
 
-  it("featured: featured businesses first, then alphabetically", () => {
+  it("featured: without access data, alphabetically (the old manual featured flag no longer counts)", () => {
     const result = sortBusinesses(businesses, "featured");
     expect(result.map((b) => b.id)).toEqual(["2", "3", "1"]);
+  });
+
+  it("a paying (promoted) Premium is first on the businesses page, then other full profiles, then basic - in every sort", () => {
+    const access = (over: Partial<BusinessListingAccess>): BusinessListingAccess => ({ ...FALLBACK_BASIC_ACCESS, ...over });
+    const accessById: Record<string, BusinessListingAccess> = {
+      "1": access({ canOpenProfile: true, isPromoted: true, tier: "premium" }), // ת - paying Premium
+      "2": access({}), // א - basic
+      "3": access({ canOpenProfile: true, tier: "premium" }), // ב - Premium in its trial: full profile, not promoted
+    };
+    for (const sort of ["featured", "name-asc", "name-desc", "newest"] as const) {
+      expect(sortBusinesses(businesses, sort, accessById).map((b) => b.id)).toEqual(["1", "3", "2"]);
+    }
   });
 
   it("name-asc: alphabetical", () => {

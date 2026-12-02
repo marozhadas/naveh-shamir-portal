@@ -153,7 +153,8 @@ describe("static guard rails: nothing new can open PayMe", () => {
     expect(types).toMatch(/provider: BillingPaymentMethodRow\["provider"\];/);
     expect(types).not.toMatch(/provider\?: BillingPaymentMethodRow\["provider"\]/);
     const writers = production.filter((candidate) => /billing_payment_methods"\)\s*\.(insert|upsert)/.test(text(candidate)));
-    expect(writers.map(rel).sort()).toEqual(["repositories/sumit-payment-method-service.ts", "repositories/supabase-subscription-service.ts"]);
+    // (2026-12-02: continue-subscription-service saves the card of the "continue the subscription" page - a SUMIT row, provider named.)
+    expect(writers.map(rel).sort()).toEqual(["repositories/continue-subscription-service.ts", "repositories/sumit-payment-method-service.ts", "repositories/supabase-subscription-service.ts"]);
     for (const file of writers) {
       const payloads = [...text(file).matchAll(/billing_payment_methods"\)\s*\.(?:insert|upsert)\(\s*(\{[\s\S]*?\})\s*,/g)].map((match) => match[1]);
       expect(payloads.length, rel(file)).toBeGreaterThan(0);

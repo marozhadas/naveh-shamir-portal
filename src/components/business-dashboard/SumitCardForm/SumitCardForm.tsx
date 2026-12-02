@@ -24,6 +24,8 @@ type SumitCardFormProps = {
   onCompleted: () => void;
   /** What receives the token. Default: the registration step (saves the first card). The subscription page passes the action that REPLACES the card of an existing subscription. */
   saveAction?: (input: { registrationId: string; token: string; payer: { firstName: string; lastName: string; email: string; phone: string }; consent: boolean }) => Promise<SaveSumitCardState>;
+  /** The texts around the card fields. Default: the registration step's save-only wording. The "continue the subscription" page passes its own (when the first charge happens). */
+  copy?: { lead: string; consent: string; submit: string };
 };
 
 type CardRefs = { number: HTMLInputElement | null; month: HTMLInputElement | null; year: HTMLInputElement | null; cvv: HTMLInputElement | null };
@@ -39,7 +41,9 @@ type CardRefs = { number: HTMLInputElement | null; month: HTMLInputElement | nul
  *     never a card number, expiry, CVV or ID number (the action refuses anything else);
  *   - never shows SUMIT's own message text, and has its own timeout (payments.js is silent when the request cannot be sent).
  */
-export function SumitCardForm({ companyId, apiPublicKey, registrationId, onCompleted, saveAction = saveSumitPaymentMethodForRegistrationAction }: SumitCardFormProps) {
+const DEFAULT_COPY = { lead: CARD_FORM_LEAD, consent: CARD_FORM_CONSENT, submit: CARD_FORM_SUBMIT };
+
+export function SumitCardForm({ companyId, apiPublicKey, registrationId, onCompleted, saveAction = saveSumitPaymentMethodForRegistrationAction, copy = DEFAULT_COPY }: SumitCardFormProps) {
   const paymentsRef = useRef<PaymentsJsGlobal | null>(null);
   const busyRef = useRef(false);
   const mountedRef = useRef(false);
@@ -177,7 +181,7 @@ export function SumitCardForm({ companyId, apiPublicKey, registrationId, onCompl
         void handleSubmit();
       }}
     >
-      <p className={styles.lead}>{CARD_FORM_LEAD}</p>
+      <p className={styles.lead}>{copy.lead}</p>
 
       <div className={styles.grid}>
         <div className={styles.field}>
@@ -230,7 +234,7 @@ export function SumitCardForm({ companyId, apiPublicKey, registrationId, onCompl
 
       <label className={styles.consent}>
         <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
-        <span>{CARD_FORM_CONSENT}</span>
+        <span>{copy.consent}</span>
       </label>
 
       {error && (
@@ -240,7 +244,7 @@ export function SumitCardForm({ companyId, apiPublicKey, registrationId, onCompl
       )}
 
       <Button type="button" variant="accent" fullWidth disabled={!ready || busy} onClick={() => void handleSubmit()}>
-        {busy ? "שומרים…" : CARD_FORM_SUBMIT}
+        {busy ? "שומרים…" : copy.submit}
       </Button>
     </form>
   );

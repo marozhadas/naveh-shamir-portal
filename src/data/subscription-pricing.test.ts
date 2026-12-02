@@ -16,8 +16,8 @@ describe("subscription pricing catalog", () => {
     }
   });
 
-  it("gives a 30-day trial regardless of billing track", () => {
-    expect(TRIAL_DAYS).toBe(30);
+  it("gives a 14-day trial regardless of billing track", () => {
+    expect(TRIAL_DAYS).toBe(14);
   });
 
   it("createPriceSnapshot records the version, amount and interval it was created with", () => {

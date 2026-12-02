@@ -9,7 +9,7 @@ describe("what the admin reads about a saved card", () => {
     expect(text).toContain("SUMIT");
     expect(text).toContain("כרטיס שמסתיים ב-0772");
     expect(text).toContain("לא בוצע חיוב");
-    expect(text).toContain("30 ימים");
+    expect(text).toContain("14 ימים");
     expect(text).toContain("החיוב האוטומטי עדיין לא מחובר");
     expect(text).not.toMatch(/PayMe|XXXX/);
   });
@@ -36,12 +36,12 @@ describe("what the admin reads about a saved card", () => {
 });
 
 describe("the approval dialog", () => {
-  const base = { hasPaymentMethod: true, cardMask: "XXXXXXXXXXXX0772", offerLabel: "רגיל", trialDays: 30 };
+  const base = { hasPaymentMethod: true, cardMask: "XXXXXXXXXXXX0772", offerLabel: "רגיל", trialDays: 14 };
 
   it("SUMIT: a trial without any charge, no PayMe subscription, no 'first charge at the end'", () => {
     const text = describeApprovalActivation({ ...base, provider: "sumit" });
     expect(text).toContain("ללא חיוב");
-    expect(text).toContain("30 ימים");
+    expect(text).toContain("14 ימים");
     expect(text).toContain("כרטיס שמסתיים ב-0772");
     expect(text).toContain("לא יתבצע חיוב גם בסיום הניסיון");
     expect(text).not.toMatch(/PayMe|החיוב הראשון יתבצע/);

@@ -15,13 +15,12 @@ export type BusinessListingAccessReason =
 /**
  * The single source of truth for what a business is allowed to show, computed fresh by
  * getBusinessListingAccess() from the business's approval status plus its subscription/trial
- * state — never stored, never inferred from a lone flag like `verified`, so it can't drift out of
+ * state — never stored, never inferred from a stored flag, so it can't drift out of
  * sync with the subscription record the way a cached boolean could.
  */
 export type BusinessListingAccess = {
   canAppearInArchive: boolean;
   canOpenProfile: boolean;
-  canShowVerifiedBadge: boolean;
   canShowFullContactDetails: boolean;
   canShowGallery: boolean;
   canShowServices: boolean;
@@ -30,8 +29,8 @@ export type BusinessListingAccess = {
   canShowReviews: boolean;
   /** Plus explicitly does not get this — self-editing (magic-link login, /business/dashboard/profile) is Premium-only. */
   canSelfEdit: boolean;
-  /** Eligibility only — the homepage must still separately check business.featured before actually showing it (admin picks who, not every Premium business automatically). */
-  canBeHomepageFeatured: boolean;
+  /** Premium AND paying (or admin-granted): shown on the homepage and first on the businesses page. Never during a free trial (owner decision 2026-12-02). */
+  isPromoted: boolean;
   tier: BusinessListingTier;
   reason: BusinessListingAccessReason;
 };

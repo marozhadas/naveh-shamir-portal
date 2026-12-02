@@ -28,6 +28,7 @@ export function productionEndpointDeps(): EndpointDeps {
       siteOrigin: getSiteOrigin(),
       send: (message) => sendTransactionalNotice(message),
       limit: noticesPerRun(process.env),
+      portalOwnerEmail: process.env.PORTAL_OWNER_NOTIFICATION_EMAIL?.trim() || null,
       resolveEmail: async (ownerId) => {
         const { data } = await createAdminSupabaseClient().auth.admin.getUserById(ownerId);
         return data.user?.email ?? null;

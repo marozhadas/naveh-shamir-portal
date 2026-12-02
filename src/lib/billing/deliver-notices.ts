@@ -24,7 +24,18 @@ export type NoticeReport = { queued: number; claimed: number; sent: number; fail
 
 export const noticeIdempotencyKey = (noticeId: string, requestEpoch: number): string => (requestEpoch > 0 ? `billing-notice/${noticeId}/r${requestEpoch}` : `billing-notice/${noticeId}`);
 
-export async function deliverPendingNotices(deps: { store: NoticeStore; send: NoticeSender; resolveEmail: (ownerId: string) => Promise<string | null>; siteOrigin: string; limit?: number }): Promise<NoticeReport> {
+/** Notices addressed to the PORTAL OWNER (the admin), not to the business owner. */
+const TO_PORTAL_OWNER = new Set(["owner_trial_followup"]);
+
+export async function deliverPendingNotices(deps: {
+  store: NoticeStore;
+  send: NoticeSender;
+  resolveEmail: (ownerId: string) => Promise<string | null>;
+  siteOrigin: string;
+  limit?: number;
+  /** Where the portal owner's own notices go (PORTAL_OWNER_NOTIFICATION_EMAIL). Missing = those notices wait ("skipped"), they are never sent to the customer instead. */
+  portalOwnerEmail?: string | null;
+}): Promise<NoticeReport> {
   const report: NoticeReport = { queued: 0, claimed: 0, sent: 0, failed: 0, uncertain: 0, skipped: 0, errored: false };
   try {
     report.queued = await deps.store.enqueueDueNotices();
@@ -33,8 +44,11 @@ export async function deliverPendingNotices(deps: { store: NoticeStore; send: No
     for (const [position, notice] of notices.entries()) {
       let result: NoticeSendResult;
       try {
-        const to = await deps.resolveEmail(notice.ownerId);
-        if (!to) {
+        const toPortalOwner = TO_PORTAL_OWNER.has(notice.kind);
+        const to = toPortalOwner ? (deps.portalOwnerEmail ?? null) : await deps.resolveEmail(notice.ownerId);
+        if (!to && toPortalOwner) {
+          result = { status: "skipped", error: "No portal owner address is configured (PORTAL_OWNER_NOTIFICATION_EMAIL)." };
+        } else if (!to) {
           result = { status: "failed", error: "The owner has no email address." };
         } else {
           const rendered = renderBillingNotice({ kind: notice.kind, businessName: notice.businessName, payload: notice.payload, siteOrigin: deps.siteOrigin });

@@ -44,7 +44,7 @@ const CUSTOMER_ID_PATTERN = /^[0-9]{1,15}$/;
 /** The database client the service writes through. Injectable so a test or the local lab can hand it a fake - the lab never touches the real one. */
 export type RegistrationAdminClient = Pick<ReturnType<typeof createAdminSupabaseClient>, "from">;
 
-function resolveProvider(registrantEmail: string | null | undefined, injected?: PaymentProvider | null): PaymentProvider | null {
+export function resolveSumitProviderForOwner(registrantEmail: string | null | undefined, injected?: PaymentProvider | null): PaymentProvider | null {
   const config = getSumitConfig();
   // The SUMIT card step is an EXPERIMENT: only the approved TEST organization and only the listed test emails - whatever SUMIT_DRY_RUN says.
   if (!config || !isSumitRegistrationEmailAllowed(config, registrantEmail)) return null;
@@ -58,7 +58,7 @@ function resolveProvider(registrantEmail: string | null | undefined, injected?: 
 }
 
 export async function saveSumitPaymentMethodForRegistration(input: SaveSumitPaymentMethodInput, deps: { provider?: PaymentProvider; admin?: RegistrationAdminClient } = {}): Promise<SaveSumitPaymentMethodResult> {
-  const provider = resolveProvider(input.registrantEmail, deps.provider);
+  const provider = resolveSumitProviderForOwner(input.registrantEmail, deps.provider);
   if (!provider || (!deps.admin && !isSupabaseAdminConfigured())) return { success: false, reason: "sumit-not-configured" };
 
   const payerName = input.payer.name.trim();
