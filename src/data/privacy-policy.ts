@@ -10,7 +10,11 @@
  */
 export const PRIVACY_POLICY_PATH = "/privacy";
 
-export const PRIVACY_POLICY_VERSION = "2026-v1";
+/** v2 (2026-12-02): the business model changed - free registrations are published at once, billing and email providers, 30-day content deletion. */
+export const PRIVACY_POLICY_VERSION = "2026-v2";
+
+/** The date shown at the top of /terms and /privacy; change it together with the text (and with PRIVACY_POLICY_VERSION for the policy). */
+export const LEGAL_PAGES_UPDATED = "2 בדצמבר 2026";
 
 export const PRIVACY_CONSENT_ERROR = "כדי להמשיך יש לאשר את מדיניות הפרטיות.";
 

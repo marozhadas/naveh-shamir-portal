@@ -1625,15 +1625,15 @@ function ReviewStep({ values, planId, errors, onEdit, onChangeConsent, paymentEn
         <p className={styles.reviewLabel}>
           {paymentEnabled
             ? REVIEW_PAYMENT_NOTE
-            : "הניסיון מתחיל רק לאחר אישור העסק והפעלה מפורשת. בשלב זה לא נדרש אמצעי תשלום ולא מתבצע חיוב."}
+            : "העסק עולה לאתר מיד והניסיון מתחיל ברגע השליחה. לא נדרש אמצעי תשלום ולא מתבצע חיוב."}
         </p>
       </div>
 
       {planId === "premium" && (
         <div className={styles.reviewSection}>
-          <p className={styles.reviewLabel}>לאחר אישור והפעלה תקבלו גישה אישית ומאובטחת</p>
+          <p className={styles.reviewLabel}>גישה אישית ומאובטחת לעריכה עצמאית</p>
           <p className={styles.reviewValue}>
-            לאחר אישור העסק והפעלת חבילת Premium, יישלח אליכם למייל קישור אישי ומאובטח לאזור האישי — שם תוכלו לעדכן
+            בסיום ההרשמה תוכלו להיכנס לאזור האישי — שם תוכלו לעדכן
             בעצמכם שם עסק, תיאור קצר ומלא, תמונות, שירותים, שעות פעילות, פרטי קשר, קישורים ומבצעים.
           </p>
         </div>
@@ -1648,7 +1648,7 @@ function ReviewStep({ values, planId, errors, onEdit, onChangeConsent, paymentEn
             aria-invalid={Boolean(errors.publicationConsent)}
             aria-describedby={errors.publicationConsent ? "publicationConsent-error" : undefined}
           />
-          אני מאשר/ת שהפרטים שמסרתי נכונים ושניתן לפרסם אותם בפורטל לאחר אישור.
+          אני מאשר/ת שהפרטים שמסרתי נכונים ושניתן לפרסם אותם בפורטל.
         </label>
         {errors.publicationConsent && (
           <p id="publicationConsent-error" className={styles.fieldErrorMessage} role="alert">
