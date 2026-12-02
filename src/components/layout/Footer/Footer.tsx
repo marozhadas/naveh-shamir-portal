@@ -76,6 +76,10 @@ export function Footer({ settings }: FooterProps) {
         </div>
       </div>
 
+      <div className={styles.megaWord} aria-hidden="true">
+        נווה שמיר
+      </div>
+
       <div className={styles.bottomBar}>
         <span>
           © {currentYear} {SITE_CONFIG.name}

@@ -100,7 +100,7 @@
   align-items: center;
   justify-content: center;
   background: var(--green-100);
-  color: #25d366;
+  color: var(--navy-900);
 }
 
 .rowIconImage {
@@ -407,7 +407,7 @@
   overflow: hidden;
   position: relative;
   background: var(--green-100);
-  color: #25d366;
+  color: var(--navy-900);
 }
 
 .uploadTile {

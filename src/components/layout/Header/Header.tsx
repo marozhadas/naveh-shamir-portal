@@ -116,7 +116,7 @@ export function Header({ settings }: HeaderProps) {
               </div>
             )
           )}
-          <div className={styles.desktopOnly}>
+          <div className={styles.desktopOnly} data-tour="add-business">
             <Button href={settings.content.ctaHref} variant={settings.appearance.ctaVariant} className={styles.ctaButton}>
               {settings.content.ctaLabel}
             </Button>
