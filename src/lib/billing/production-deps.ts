@@ -7,6 +7,7 @@ import { getSiteOrigin } from "@/utils/site-origin";
 import { createSupabaseBillingStore } from "./supabase-billing-store";
 import { createSupabaseCustomerStore } from "./supabase-customer-store";
 import type { EndpointDeps } from "./billing-endpoint";
+import { deletePurgedBusinessMedia } from "@/repositories/purged-media-cleanup";
 
 /** Wires the scheduler endpoint to the real store and the real provider. Nothing here runs by itself: see billing-endpoint.ts for the two switches. */
 export function productionEndpointDeps(): EndpointDeps {
@@ -23,6 +24,8 @@ export function productionEndpointDeps(): EndpointDeps {
     getEnvironment: () => (getSumitConfig()?.environment === "production" ? "production" : "test"),
     now: () => new Date(),
     newRunId: () => globalThis.crypto.randomUUID(),
+    // Off unless switched on on purpose: deleting files cannot be undone.
+    getMediaCleanup: () => (process.env.TRIAL_MEDIA_CLEANUP_ENABLED === "true" ? () => deletePurgedBusinessMedia() : null),
     getNotices: () => ({
       store: createSupabaseCustomerStore(),
       siteOrigin: getSiteOrigin(),

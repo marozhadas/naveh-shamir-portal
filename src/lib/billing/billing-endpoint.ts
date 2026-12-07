@@ -5,6 +5,7 @@ import { runDueCharges, sweepAndEscalate } from "./charge-runner";
 import { reconcileOpenAttempts } from "./reconcile";
 import { deliverPendingNotices, type NoticeSender } from "./deliver-notices";
 import type { NoticeStore } from "./customer-store";
+import type { PurgedMediaReport } from "@/repositories/purged-media-cleanup";
 
 /**
  * The scheduler endpoint (POST /api/billing/run). It is DISABLED by default and NOT connected to any schedule (no cron entry exists):
@@ -17,7 +18,9 @@ import type { NoticeStore } from "./customer-store";
  *
  * What one call does, in order: marks stale claims as uncertain and escalates old uncertain attempts (bookkeeping), reconciles uncertain
  * attempts (read-only towards the provider), then runs the due charges (one charge per subscription, never a retry), and last delivers
- * the customers' billing notices from the outbox (a notice is marked sent only when an email provider confirmed it).
+ * the customers' billing notices from the outbox (a notice is marked sent only when an email provider confirmed it) - the free-trial
+ * emails go out here too. Finally, only when TRIAL_MEDIA_CLEANUP_ENABLED = "true", it deletes the image files of businesses whose
+ * trial content was already purged (irreversible; see repositories/purged-media-cleanup.ts).
  */
 
 export const MIN_SECRET_LENGTH = 32;
@@ -33,7 +36,9 @@ export type EndpointDeps = {
   now: () => Date;
   newRunId: () => string;
   /** The customers' notices, built lazily and only after authorisation. Optional: without it the endpoint only charges and reconciles. */
-  getNotices?: () => { store: NoticeStore; send: NoticeSender; resolveEmail: (ownerId: string) => Promise<string | null>; siteOrigin: string; limit?: number };
+  getNotices?: () => { store: NoticeStore; send: NoticeSender; resolveEmail: (ownerId: string) => Promise<string | null>; siteOrigin: string; limit?: number; portalOwnerEmail?: string | null };
+  /** The deletion of purged trial images. Absent or null = switched off (the default): nothing is deleted. */
+  getMediaCleanup?: () => (() => Promise<PurgedMediaReport>) | null;
 };
 
 const notFound = () => new Response(null, { status: 404 });
@@ -78,7 +83,16 @@ export async function handleBillingRun(request: Request, deps: EndpointDeps): Pr
         notices = { errored: true }; // the charges above are done: a notice problem must not turn the run into a failure
       }
     }
-    return json({ ok: true, maintenance, reconciliation, run, notices });
+    let media: PurgedMediaReport | { errored: true } | null = null;
+    const cleanMedia = deps.getMediaCleanup?.() ?? null;
+    if (cleanMedia) {
+      try {
+        media = await cleanMedia();
+      } catch {
+        media = { errored: true }; // the same rule as the notices: the run's work above stands
+      }
+    }
+    return json({ ok: true, maintenance, reconciliation, run, notices, media });
   } catch {
     return json({ ok: false, reason: "run-failed" }, 500);
   }

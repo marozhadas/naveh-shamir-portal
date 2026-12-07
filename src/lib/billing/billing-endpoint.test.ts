@@ -156,3 +156,31 @@ describe("handleBillingRun - an authorised call", () => {
     expect(text).not.toContain("db down");
   });
 });
+
+describe("the purged trial images are deleted only when switched on, and only after authorisation", () => {
+  const report = { businesses: 1, filesDeleted: 3, kept: 1, failed: 0 };
+
+  it("without the switch nothing is deleted", async () => {
+    const { deps } = makeDeps();
+    expect(await (await handleBillingRun(post(SECRET), deps)).json()).toMatchObject({ ok: true, media: null });
+    expect(await (await handleBillingRun(post(SECRET), { ...deps, getMediaCleanup: () => null })).json()).toMatchObject({ media: null });
+  });
+
+  it("switched on it runs once and returns counts only; an unauthorised call never runs it", async () => {
+    let calls = 0;
+    const { deps } = makeDeps();
+    const withCleanup: EndpointDeps = { ...deps, getMediaCleanup: () => async () => (calls++, report) };
+    expect((await handleBillingRun(post("wrong".repeat(12)), withCleanup)).status).toBe(404);
+    expect(calls).toBe(0);
+    expect(await (await handleBillingRun(post(SECRET), withCleanup)).json()).toMatchObject({ ok: true, media: report });
+    expect(calls).toBe(1);
+  });
+
+  it("a cleanup failure does not turn the run into a failure", async () => {
+    const { deps } = makeDeps();
+    const failing: EndpointDeps = { ...deps, getMediaCleanup: () => async () => { throw new Error("boom"); } };
+    const response = await handleBillingRun(post(SECRET), failing);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ ok: true, media: { errored: true } });
+  });
+});
