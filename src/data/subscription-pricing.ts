@@ -20,6 +20,9 @@ export const TRIAL_DAYS = SUBSCRIPTION_OFFERS.launch_standard.trialDays;
 
 export const LAUNCH_PRICE_LABEL = "מחיר השקה";
 
+/** The one headline for the free trial, wherever it is advertised (the owner's wording, 2026-12-07). */
+export const TRIAL_OFFER_LINE = `${TRIAL_DAYS} ימי ניסיון חינם לעסקים, ללא התחייבות`;
+
 export const BILLING_INTERVAL_LABEL: Record<BillingInterval, string> = {
   monthly: "חודשי",
   yearly: "שנתי",

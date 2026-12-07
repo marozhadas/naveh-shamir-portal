@@ -187,10 +187,10 @@ describe("the banner and the plan summary promise no trial while the card step i
     const plus = read("./page.tsx");
     const premium = read("../premium/page.tsx");
     const flow = read("./RegistrationFlow.tsx");
-    expect(plus).toContain("{TRIAL_DAYS} ימי ניסיון חינם");
-    expect(premium).toContain("{TRIAL_DAYS} ימי ניסיון חינם");
+    expect(plus).toContain("{TRIAL_OFFER_LINE}");
+    expect(premium).toContain("{TRIAL_OFFER_LINE}");
     expect(plus + premium).not.toMatch(/30 ימי ניסיון/);
-    expect(flow).toContain("{payment ? SUMMARY_TRIAL_LINE : `${TRIAL_DAYS} ימי ניסיון חינם`}");
+    expect(flow).toContain("{payment ? SUMMARY_TRIAL_LINE : TRIAL_OFFER_LINE}");
   });
 
   it("the replacement texts say there is no trial and no charge, and carry no day count", () => {

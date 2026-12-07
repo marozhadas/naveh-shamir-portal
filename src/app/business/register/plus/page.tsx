@@ -4,7 +4,7 @@ import { ConnectedHeader } from "@/editor/connected/ConnectedHeader";
 import { Footer } from "@/components/layout/Footer";
 import { defaultFooterSettings } from "@/editor/config/editor-defaults";
 import { BUSINESS_PLANS } from "@/data/business-plans";
-import { TRIAL_DAYS, isBillingInterval } from "@/data/subscription-pricing";
+import { TRIAL_OFFER_LINE, isBillingInterval } from "@/data/subscription-pricing";
 import { getSupabaseSessionUser } from "@/lib/supabase/server-client";
 import { NO_CARD_TRIAL_DISCLAIMER, noCardTrialPriceLine } from "@/data/trial-lifecycle-copy";
 import { registrationReturnPath } from "@/utils/safe-return-path";
@@ -54,7 +54,7 @@ export default async function RegisterPlusPage({ searchParams }: RegisterPlusPag
           </nav>
 
           <div className={styles.hero}>
-            <span className={styles.badge}>{TRIAL_DAYS} ימי ניסיון חינם</span>
+            <span className={styles.badge}>{TRIAL_OFFER_LINE}</span>
             <h1 className={styles.title}>בואו נבנה לעסק שלכם עמוד מלא</h1>
             <p className={styles.description}>
               מלאו את פרטי העסק, הוסיפו תמונות ושירותים, והעמוד שלכם עולה לאתר מיד.

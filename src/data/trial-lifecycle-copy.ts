@@ -8,7 +8,7 @@ import { TRIAL_LIFECYCLE } from "@/data/trial-lifecycle";
  */
 
 export function noCardTrialPriceLine(planName: "Plus" | "Premium"): string {
-  return `${TRIAL_DAYS} ימי ניסיון חינם, בלי כרטיס אשראי. מחירי ${planName} הם מחירי השקה.`;
+  return `${TRIAL_DAYS} ימי ניסיון חינם, ללא התחייבות ובלי כרטיס אשראי. מחירי ${planName} הם מחירי השקה.`;
 }
 
 export const NO_CARD_TRIAL_DISCLAIMER =
