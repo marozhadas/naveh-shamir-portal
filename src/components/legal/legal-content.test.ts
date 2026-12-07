@@ -63,6 +63,9 @@ describe("the privacy policy says what the system really collects and does", () 
   it("warns that a registration is public at once, and explains the 30-day deletion and the short-lived IP key", () => {
     expect(privacy).toContain("הרשמה מתפרסמת באתר מיד עם שליחתה, ללא בדיקה מוקדמת");
     expect(privacy).toContain("נמחק לצמיתות אחרי 30 ימים");
+    // The files themselves are not deleted from storage automatically yet - the policy must not claim they are.
+    expect(privacy).toContain("עשויים להישאר באחסון");
+    expect(privacy).not.toContain("כולל הקבצים והתמונות");
     expect(privacy).toContain("עד שעה");
     expect(privacy).toContain("ללא IP");
   });
