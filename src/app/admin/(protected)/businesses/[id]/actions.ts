@@ -89,7 +89,7 @@ const APPROVAL_BLOCKED_MESSAGE = {
 /**
  * The admin's approval. For a paid business that saved a card in registration step 6, approving IS the activation (the owner
  * does nothing afterwards): the server validates, creates the PayMe subscription from the database-stored plan and the offer the
- * admin set (launch_standard = 30 days, pilot_2026 = 90), validates the sub_payme_id, writes the trial, and only then approves
+ * admin set (launch_standard = 14 days, pilot_2026 = 90), validates the sub_payme_id, writes the trial, and only then approves
  * and publishes - activateRegistrationOnApproval. If any step fails the business stays pending and the admin gets a clear message.
  * Anything else (free plan, or PayMe not live and no card) keeps the earlier behaviour: status only.
  *
