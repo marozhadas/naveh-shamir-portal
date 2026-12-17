@@ -213,3 +213,143 @@
     transition: none;
   }
 }
+
+/* ── Figma (Frame 4) news card: navy gradient rising from the bottom, white text straight on it ── */
+.slider {
+  border-radius: 24px;
+  height: 100%;
+}
+
+.viewport {
+  aspect-ratio: auto;
+  height: 100%;
+  min-height: 400px;
+}
+
+.shade {
+  background: linear-gradient(180deg, rgba(30, 56, 87, 0) 30%, rgba(30, 56, 87, 0.82) 62%, rgba(30, 56, 87, 0.97) 100%);
+}
+
+.caption {
+  inset-inline: 32px;
+  inset-block-end: 28px;
+  background: none;
+  border-radius: 0;
+  padding: 0;
+  gap: 6px;
+  color: #fff;
+}
+
+.date {
+  display: none;
+}
+
+.title {
+  color: #fff;
+  font-size: clamp(18px, 1.7vw, 24px);
+  font-weight: var(--fw-bold);
+}
+
+.excerpt {
+  color: rgba(255, 255, 255, 0.9);
+  font-size: 15px;
+}
+
+.more {
+  margin-top: 14px;
+  color: #fff;
+  font-size: 16px;
+}
+
+/* Mobile: a slightly shorter, square card with tighter text (client request 2026-12-02). */
+@media (max-width: 880px) {
+  .viewport {
+    aspect-ratio: 1 / 1;
+    height: auto;
+    min-height: 0;
+  }
+
+  .caption {
+    inset-inline: 18px;
+    inset-block-end: 18px;
+    gap: 4px;
+  }
+
+  .title {
+    font-size: 17px;
+    -webkit-line-clamp: 2;
+  }
+
+  .excerpt {
+    font-size: 14px;
+    -webkit-line-clamp: 2;
+  }
+
+  .more {
+    margin-top: 8px;
+    font-size: 15px;
+  }
+}
+
+/* Subtle frosted arrows, vertically centred on the card edges; quiet until the card is hovered. */
+.control {
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.38);
+  color: #fff;
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  opacity: 0.7;
+  transition:
+    opacity var(--duration-base) var(--ease-standard),
+    background var(--duration-base) var(--ease-standard);
+}
+
+.slider:hover .control,
+.control:focus-visible {
+  opacity: 1;
+}
+
+.control:hover {
+  background: rgba(255, 255, 255, 0.3);
+}
+
+.arrow {
+  inset-block-start: 38%;
+  width: 38px;
+  height: 38px;
+}
+
+.arrowPrev {
+  inset-inline-start: 14px;
+}
+
+.arrowNext {
+  inset-inline-end: 14px;
+}
+
+/* Small dots in the top corner, clear of the caption. */
+.dots {
+  inset-block-start: 14px;
+  inset-block-end: auto;
+  inset-inline: auto 16px;
+  justify-content: flex-end;
+}
+
+.dot::before {
+  inset: 9px;
+  background: rgba(255, 255, 255, 0.5);
+}
+
+.dotActive::before {
+  inset: 9px 4px;
+  border-radius: 999px;
+  background: #fff;
+}
+
+@media (max-width: 880px) {
+  .arrow {
+    inset-block-start: 30%;
+    width: 34px;
+    height: 34px;
+  }
+}

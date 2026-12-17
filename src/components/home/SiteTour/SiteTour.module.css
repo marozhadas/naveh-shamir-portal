@@ -1,0 +1,160 @@
+/* Guided homepage tour: a dimmed page with a highlighted window around one section, and a small card. */
+
+.layer {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  pointer-events: none;
+}
+
+/* The highlight: transparent inside, a huge navy shadow dims everything around it. */
+.spot {
+  position: fixed;
+  border-radius: 22px;
+  box-shadow:
+    0 0 0 3px var(--lime-400),
+    0 0 0 9999px rgba(11, 26, 48, 0.6);
+  transition:
+    top 0.45s var(--ease-out-expo),
+    left 0.45s var(--ease-out-expo),
+    width 0.45s var(--ease-out-expo),
+    height 0.45s var(--ease-out-expo);
+}
+
+.tip {
+  position: fixed;
+  width: min(340px, calc(100vw - 32px));
+  padding: 18px 20px 18px;
+  border-radius: 22px;
+  background: #fff;
+  color: var(--navy-900);
+  box-shadow: 0 24px 60px -20px rgba(11, 26, 48, 0.55);
+  pointer-events: auto;
+  transition:
+    top 0.45s var(--ease-out-expo),
+    left 0.45s var(--ease-out-expo);
+}
+
+.tipMobile {
+  inset: auto 12px 12px 12px;
+  width: auto;
+  transition: none;
+}
+
+.tipHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.counter {
+  font-size: 13px;
+  font-weight: var(--fw-demibold);
+  color: var(--slate-600);
+}
+
+.skip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  padding: 0 10px;
+  border: none;
+  border-radius: var(--radius-pill);
+  background: var(--slate-100);
+  color: var(--navy-900);
+  font-family: var(--font-family-base);
+  font-size: 14px;
+  font-weight: var(--fw-demibold);
+  cursor: pointer;
+}
+
+.skip:hover {
+  background: var(--slate-200);
+}
+
+.title {
+  margin: 0;
+  font-size: 21px;
+  font-weight: var(--fw-ultrabold);
+  line-height: 1.2;
+}
+
+.text {
+  margin: 6px 0 0;
+  font-size: 16px;
+  line-height: 1.5;
+  color: var(--navy-700);
+}
+
+.progress {
+  display: flex;
+  gap: 4px;
+  margin-top: 14px;
+}
+
+.bar {
+  flex: 1;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--slate-200);
+}
+
+.barDone {
+  background: var(--navy-900);
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.next,
+.back {
+  min-height: 40px;
+  padding: 0 22px;
+  border-radius: var(--radius-pill);
+  font-family: var(--font-family-base);
+  font-size: 16px;
+  font-weight: var(--fw-bold);
+  cursor: pointer;
+}
+
+.next {
+  border: none;
+  background: var(--lime-400);
+  color: var(--navy-900);
+}
+
+.next:hover {
+  background: var(--navy-900);
+  color: #fff;
+}
+
+.back {
+  border: 1.5px solid var(--navy-900);
+  background: transparent;
+  color: var(--navy-900);
+}
+
+.back:hover {
+  background: var(--slate-100);
+}
+
+.skip:focus-visible,
+.next:focus-visible,
+.back:focus-visible {
+  outline: 2px solid var(--navy-900);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spot,
+  .tip {
+    transition: none;
+  }
+}

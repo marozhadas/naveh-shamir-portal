@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { CSSProperties, FormEvent } from "react";
+import type { CSSProperties } from "react";
+import Image from "next/image";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { Search } from "lucide-react";
 import { HERO_SHORTCUTS } from "@/data/hero-shortcuts";
+import { SiteTourButton } from "@/components/home/SiteTour/SiteTour";
 import type { HeroEditorSettings } from "@/editor/schemas/hero.schema";
 import type { HeroGalleryImage } from "@/types/hero-gallery";
 import styles from "./HeroSection.module.css";
@@ -22,20 +22,48 @@ const DEFAULT_BACKGROUND: HeroGalleryImage = { id: "default", url: "/images/hero
 
 const ROTATE_INTERVAL_MS = 3000;
 
-const TONE_CLASS = {
-  slate: styles.toneSlate,
-  yellow: styles.toneYellow,
-  green: styles.toneGreen,
-  sky: styles.toneSky,
-  blue: styles.toneBlue,
-} as const;
+/** The family cut-outs fade between each other on their own, slower clock than the background photos. */
+const FAMILY_ROTATE_INTERVAL_MS = 7000;
 
-/** "בנווה שמיר" must never break across two lines — a non-breaking space joins the neighbourhood name. */
-function keepNeighbourhoodNameTogether(title: string): string {
-  return title.replace(/נווה שמיר/g, "נווה\u00A0שמיר");
+/**
+ * Family cut-outs, each pre-cropped at the waist with a transparent background. `widthPercent` scales each one inside
+ * the family frame so the two photos stand at about the same height despite different proportions.
+ */
+const FAMILY_PHOTOS = [
+  { src: "/images/hero-family.webp", width: 828, height: 797, widthPercent: 100 },
+  { src: "/images/hero-family-2.webp", width: 1024, height: 1066, widthPercent: 93 },
+  { src: "/images/hero-family-3.webp", width: 1024, height: 971, widthPercent: 100 },
+] as const;
+
+/**
+ * The hero copy is fixed to the Figma design ("Frame 4"): the site name as the big headline, the tagline under it and a
+ * yellow "tour" button. It intentionally no longer reads the editor's hero title/description, which held different text.
+ */
+const HERO_TITLE = "נווה שמיר";
+const HERO_TAGLINE = "הפורטל של השכונה";
+const HERO_CTA_LABEL = "תקח אותי לסיור באתר";
+
+/**
+ * True while the page is scrolled to (almost) the very top. The family photo then sits in front of the sticky header,
+ * so the heads are never cut by it; once the visitor scrolls, the header goes back on top.
+ */
+function useIsAtTop(): boolean {
+  const [atTop, setAtTop] = useState(true);
+
+  useEffect(() => {
+    const onScroll = () => setAtTop(window.scrollY < 10);
+    const frame = window.requestAnimationFrame(onScroll);
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", onScroll);
+    };
+  }, []);
+
+  return atTop;
 }
 
-function useRotatingIndex(count: number): number {
+function useRotatingIndex(count: number, intervalMs: number = ROTATE_INTERVAL_MS): number {
   const [index, setIndex] = useState(0);
 
   useEffect(() => {
@@ -44,9 +72,9 @@ function useRotatingIndex(count: number): number {
 
     const timer = window.setInterval(() => {
       setIndex((current) => (current + 1) % count);
-    }, ROTATE_INTERVAL_MS);
+    }, intervalMs);
     return () => window.clearInterval(timer);
-  }, [count]);
+  }, [count, intervalMs]);
 
   // The image set itself can change (an admin adds/removes one) — clamp instead of going out of bounds.
   return index % count;
@@ -59,27 +87,15 @@ type HeroSectionProps = {
 };
 
 /**
- * Edge-to-edge hero: the rotating photo runs the full width under the header, with the headline and a pill search bar on
- * top of it, and the row of shortcut icons right underneath. Text content (title, search placeholder, whether the search
- * shows) still comes from the editor settings; the look (dark headline on a light veil, full-bleed image) is fixed.
+ * Figma hero: a rounded light-blue card over the (washed-out, rotating) neighbourhood photos, the family cut-out on the
+ * left rising above the card's top edge, "נווה שמיר / הפורטל של השכונה" on the right with a yellow button that starts the guided site tour, and a
+ * plain row of outline shortcut icons underneath.
  */
 export function HeroSection({ settings, galleryImages }: HeroSectionProps) {
-  const [query, setQuery] = useState("");
-  const [feedback, setFeedback] = useState("");
-  const router = useRouter();
-
   const images = [DEFAULT_BACKGROUND, ...(galleryImages ?? [])];
   const activeIndex = useRotatingIndex(images.length);
-
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const trimmed = query.trim();
-    if (!trimmed) {
-      setFeedback("כתבו מה מחפשים כדי לחפש בפורטל.");
-      return;
-    }
-    router.push(`/businesses?q=${encodeURIComponent(trimmed)}`);
-  }
+  const activeFamily = useRotatingIndex(FAMILY_PHOTOS.length, FAMILY_ROTATE_INTERVAL_MS);
+  const atTop = useIsAtTop();
 
   const heroStyle = { "--hero-max-content-width": MAX_CONTENT_WIDTH_PX[settings.layout.maxContentWidth] } as CSSProperties;
 
@@ -94,51 +110,42 @@ export function HeroSection({ settings, galleryImages }: HeroSectionProps) {
               style={{ backgroundImage: `url("${image.url}")`, opacity: index === activeIndex ? 1 : 0 }}
             />
           ))}
+          <div className={styles.veil} />
         </div>
-        <div className={styles.veil} aria-hidden="true" />
+
+        {/* The cut-outs are already cropped at the waist: they stand on the card's bottom edge and the heads rise above the top.
+            They are stacked in one spot and cross-fade. Served as-is (unoptimized) so they are never re-compressed. */}
+        <div className={atTop ? `${styles.familyFrame} ${styles.familyFront}` : styles.familyFrame} aria-hidden="true">
+          {FAMILY_PHOTOS.map((photo, index) => (
+            <Image
+              key={photo.src}
+              src={photo.src}
+              alt=""
+              width={photo.width}
+              height={photo.height}
+              priority={index === 0}
+              unoptimized
+              className={styles.family}
+              style={{ width: `${photo.widthPercent}%`, opacity: index === activeFamily ? 1 : 0 }}
+            />
+          ))}
+        </div>
 
         <div className={styles.content}>
-          <h1 className={styles.title}>{keepNeighbourhoodNameTogether(settings.content.title)}</h1>
-
-          {settings.visibility.showSearch && (
-            <form role="search" className={styles.searchForm} onSubmit={handleSubmit}>
-              <div className={styles.searchField}>
-                <label htmlFor="hero-search" className="sr-only">
-                  חיפוש בפורטל נווה שמיר
-                </label>
-                <input
-                  id="hero-search"
-                  type="search"
-                  className={styles.searchInput}
-                  placeholder={settings.content.searchPlaceholder}
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                />
-                <span className={styles.searchDivider} aria-hidden="true" />
-                <button type="submit" className={styles.searchButton} aria-label="חיפוש">
-                  <Search size={22} aria-hidden="true" />
-                </button>
-              </div>
-            </form>
-          )}
-          {settings.visibility.showSearch && (
-            <p aria-live="polite" className={styles.searchFeedback}>
-              {feedback}
-            </p>
-          )}
+          <h1 className={styles.title}>{HERO_TITLE}</h1>
+          <p className={styles.tagline}>{HERO_TAGLINE}</p>
+          <SiteTourButton className={styles.cta}>{HERO_CTA_LABEL}</SiteTourButton>
         </div>
       </div>
 
-      <nav aria-label="קישורים מהירים" className={styles.shortcuts}>
+      <nav id="explore" aria-label="קישורים מהירים" className={styles.shortcuts}>
         <ul className={styles.shortcutList}>
           {HERO_SHORTCUTS.map((shortcut) => {
             const Icon = shortcut.icon;
             return (
               <li key={shortcut.id}>
                 <Link href={shortcut.href} className={styles.shortcut}>
-                  <span className={`${styles.shortcutCircle} ${TONE_CLASS[shortcut.tone]}`}>
-                    <Icon size={28} strokeWidth={2} aria-hidden="true" />
-                  </span>
+                  <Icon size={40} strokeWidth={1.6} aria-hidden="true" className={styles.shortcutIcon} />
                   <span className={styles.shortcutLabel}>{shortcut.label}</span>
                 </Link>
               </li>

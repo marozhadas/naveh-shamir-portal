@@ -1,28 +1,37 @@
+/* 2027: the header is a floating glass capsule. The <header> itself is a transparent sticky strip;
+   the visible bar is .inner — rounded, frosted, lifted off the page with a soft shadow. */
 .header {
-  background: var(--header-bg, #fff);
-  box-shadow: var(--header-shadow, none);
-  border-bottom: 1px solid var(--color-border-default);
   position: var(--header-position, sticky);
   top: 0;
   z-index: 30;
+  padding: 14px 20px 0;
+  pointer-events: none;
 }
 
 .inner {
+  pointer-events: auto;
   max-width: var(--header-max-width, 1280px);
   margin: 0 auto;
-  padding: 14px 24px;
+  padding: 10px 14px 10px 22px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--header-logo-nav-gap, 20px);
-  transition: padding var(--duration-base) var(--ease-standard);
+  background: color-mix(in srgb, var(--header-bg, #fff) 76%, transparent);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-pill);
+  box-shadow: var(--header-shadow, none), var(--shadow-glass);
+  transition:
+    padding var(--duration-base) var(--ease-standard),
+    box-shadow var(--duration-base) var(--ease-standard),
+    background var(--duration-base) var(--ease-standard);
 }
 
-/* Shrunk state, toggled by a scroll listener in Header.tsx once the page has scrolled past the
-   top — a smaller header reclaims vertical space for content while still reading clearly as "the
-   header" (same bg/shadow/links), and it keeps sticking since only padding/logo size animate. */
 .header.scrolled .inner {
-  padding-block: 8px;
+  padding-block: 6px;
+  background: color-mix(in srgb, var(--header-bg, #fff) 88%, transparent);
 }
 
 .logoLink {
@@ -32,7 +41,7 @@
 }
 
 .logo {
-  height: 71px;
+  height: 58px;
   width: auto;
   transition: height var(--duration-base) var(--ease-standard);
 }
@@ -41,7 +50,7 @@
    conversion) — 52px keeps the same shrink ratio (52/71 ≈ 0.732) used consistently at every
    point in this component's history whenever the two states were sized together. */
 .header.scrolled .logo {
-  height: 52px;
+  height: 46px;
 }
 
 .desktopNav {
@@ -55,9 +64,10 @@
 .navList {
   display: flex;
   align-items: center;
-  gap: var(--header-nav-gap, 28px);
-  font-size: 22px;
-  font-weight: var(--fw-regular);
+  justify-content: center;
+  gap: 4px;
+  font-size: 19px;
+  font-weight: var(--fw-medium);
   flex-wrap: nowrap;
   white-space: nowrap;
 }
@@ -69,15 +79,24 @@
    regardless of which CSS chunk loads first. */
 .header .ctaButton {
   border-radius: var(--radius-pill);
-  padding: 5px 15px;
-  font-size: 19px;
+  padding: 11px 22px;
+  font-size: 17px;
   font-weight: var(--fw-bold);
+  background: var(--navy-900);
+  color: #fff;
+  box-shadow: 0 8px 22px -10px rgba(18, 38, 63, 0.7);
+}
+
+.header .ctaButton:hover {
+  background: var(--lime-400);
+  color: var(--ink-950);
 }
 
 .header .personalAreaButton {
   border-radius: var(--radius-pill);
-  padding: 5px 15px;
-  font-size: 19px;
+  padding: 9px 18px;
+  font-size: 17px;
+  border-width: 1.5px;
   font-weight: var(--fw-regular);
 }
 
@@ -146,13 +165,22 @@
   font-size: var(--fs-caption);
 }
 
+/* Nav links are soft pills that fill on hover — no underline, no colour jump. */
 .navList a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 42px;
+  padding: 0 16px;
+  border-radius: var(--radius-pill);
   color: var(--header-link-color, var(--color-text-primary));
-  transition: color var(--duration-fast) var(--ease-standard);
+  transition:
+    background var(--duration-base) var(--ease-standard),
+    color var(--duration-base) var(--ease-standard);
 }
 
 .navList a:hover {
-  color: var(--color-accent-hover);
+  background: rgba(30, 56, 87, 0.07);
+  color: var(--navy-900);
 }
 
 .actions {
@@ -177,9 +205,16 @@
 }
 
 .mobilePanel {
-  background: var(--header-bg, #fff);
-  border-top: 1px solid var(--color-border-default);
-  padding: 16px 24px 24px;
+  pointer-events: auto;
+  margin: 10px auto 0;
+  max-width: var(--header-max-width, 1280px);
+  background: color-mix(in srgb, var(--header-bg, #fff) 92%, transparent);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-glass);
+  padding: 16px 22px 22px;
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -192,14 +227,15 @@
 .mobileNavList {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  font-size: 16px;
-  font-weight: var(--fw-demibold);
+  gap: 2px;
+  font-size: 24px;
+  font-weight: var(--fw-bold);
 }
 
 .mobileNavList a {
   display: block;
-  padding: 10px 4px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
   color: var(--header-text-color, var(--color-text-primary));
 }
 
@@ -210,6 +246,19 @@
 }
 
 @media (max-width: 880px) {
+  .header {
+    padding: 10px 12px 0;
+  }
+
+  .inner {
+    padding: 6px 8px 6px 16px;
+  }
+
+  .logo,
+  .header.scrolled .logo {
+    height: 44px;
+  }
+
   .desktopNav {
     display: none;
   }

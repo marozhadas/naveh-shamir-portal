@@ -10,6 +10,8 @@ import { MarketplaceSection } from "@/components/home/MarketplaceSection/Marketp
 import { EssentialNumbersHomeSection } from "@/components/home/EssentialNumbersHomeSection/EssentialNumbersHomeSection";
 import { WhatsAppGroupsHomeSection } from "@/components/home/WhatsAppGroupsHomeSection/WhatsAppGroupsHomeSection";
 import { ContactCtaSection } from "@/components/home/ContactCtaSection/ContactCtaSection";
+import { CommunityStatsBand, type CommunityStat } from "@/components/home/CommunityStatsBand/CommunityStatsBand";
+import { countApprovedBusinesses } from "@/repositories/business-count-service";
 import { listHeroGalleryImages } from "@/repositories/hero-gallery-service";
 import { getPublishedEvents } from "@/repositories/community-events-service";
 import { pickHomepageTeaserEvents } from "@/utils/map-community-events-to-teaser-cards";
@@ -33,7 +35,7 @@ export const metadata: Metadata = {
 export const dynamic = "force-dynamic";
 
 export default async function Home() {
-  const [galleryImages, allPublishedEvents, communityNews, featuredRegistrations, marketplaceListings, publishedEssentialNumbers, publishedWhatsAppGroups] = await Promise.all([
+  const [galleryImages, allPublishedEvents, communityNews, featuredRegistrations, marketplaceListings, publishedEssentialNumbers, publishedWhatsAppGroups, approvedBusinessCount] = await Promise.all([
     listHeroGalleryImages(),
     getPublishedEvents(),
     getPublishedNews(),
@@ -41,7 +43,16 @@ export default async function Home() {
     getActiveListings(),
     getPublishedEssentialNumbers(),
     getPublishedWhatsAppGroups(),
+    countApprovedBusinesses(),
   ]);
+
+  // Real counts only — the band drops any number that is 0 or unknown.
+  const communityStats: CommunityStat[] = [
+    { id: "businesses", value: approvedBusinessCount ?? 0, label: "עסקים בשכונה", href: "/businesses" },
+    { id: "marketplace", value: marketplaceListings.length, label: "מודעות ביד שניה", href: "/marketplace" },
+    { id: "whatsapp", value: publishedWhatsAppGroups.length, label: "קבוצות WhatsApp", href: "/essential-numbers#whatsapp-groups" },
+    { id: "news", value: communityNews.length, label: "עדכונים מהשכונה", href: "/news" },
+  ];
 
   const upcomingEvents = pickHomepageTeaserEvents(allPublishedEvents);
 
@@ -80,6 +91,7 @@ export default async function Home() {
           <ConnectedHero galleryImages={galleryImages} />
         </EditableRegion>
         <ConnectedMovableSections upcomingEvents={upcomingEvents} communityNews={communityNews} featuredBusinesses={featuredBusinesses} />
+        <CommunityStatsBand stats={communityStats} />
         <MarketplaceSection listings={marketplaceTeaser} />
         <EssentialNumbersHomeSection entries={essentialNumbersTeaser} />
         <WhatsAppGroupsHomeSection groups={whatsappGroupsTeaser} />

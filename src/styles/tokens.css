@@ -1,14 +1,23 @@
 :root {
   /* Brand base colors */
+  /* 2027 redesign: a deeper "ink" navy for big surfaces, an electric lime and a sky tone join the brand set. */
+  --ink-950: #0b1a30;
+  --navy-950: #12263f;
   --navy-900: #1e3857;
   --navy-700: #2a4863;
   --navy-500: #3e6382;
   --yellow-500: #efc40f;
   --yellow-300: #fcd671;
   --yellow-100: #fef1d2;
-  --green-600: #98cc1d;
-  --green-700: #357a22; /* was #3d8828 (4.42:1 on white, 3.85:1 on green-100) - darkened just enough for WCAG AA text contrast */
-  --green-100: #e4f4de;
+  /* Every green on the site is now one lime, #C4EF3A (client request, 2026-12-02): fills, tints and the
+     WhatsApp buttons alike. Text that used to be dark green (--green-700) becomes navy instead, because lime
+     text on white is unreadable (about 1.3:1); navy on lime measures about 10:1. */
+  --green-600: #c4ef3a;
+  --lime-400: #c4ef3a;
+  --sky-300: #9fdcf7;
+  --sky-100: #e6f5fd;
+  --green-700: #1e3857;
+  --green-100: #c4ef3a;
   --slate-50: #f8fafc;
   --slate-100: #f1f5f9;
   --slate-200: #e2e8f0;
@@ -44,8 +53,8 @@
   --color-accent-hover: var(--green-700);
   --color-yellow-hover: #e0a400;
   --color-navy-hover: var(--navy-700);
-  --color-whatsapp: #25d366;
-  --color-whatsapp-hover: #1ebe58;
+  --color-whatsapp: #c4ef3a;
+  --color-whatsapp-hover: #c4ef3a;
   --color-danger: var(--red-600);
   --color-danger-bg: var(--red-100);
   --color-success-bg: var(--green-100);
@@ -103,14 +112,24 @@
   --radius-md: 12px;
   --radius-lg: 16px;
   --radius-xl: 32px;
+  --radius-2xl: 48px;
   --radius-pill: 999px;
 
   --shadow-sm: 0 1px 2px rgba(29, 51, 74, 0.06);
   --shadow-card: 0 2px 8px rgba(29, 51, 74, 0.08);
   --shadow-card-hover: 0 8px 24px rgba(29, 51, 74, 0.14);
+  --shadow-glass: 0 1px 0 rgba(255, 255, 255, 0.7) inset, 0 18px 48px -20px rgba(11, 26, 48, 0.35);
   --shadow-modal: 0 20px 48px rgba(29, 51, 74, 0.22);
 
   --ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
   --duration-fast: 120ms;
   --duration-base: 200ms;
+  --duration-slow: 600ms;
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  /* Glass surfaces (header, hero chips) */
+  --glass-bg: rgba(255, 255, 255, 0.72);
+  --glass-border: rgba(255, 255, 255, 0.6);
+  --glass-blur: saturate(180%) blur(18px);
 }

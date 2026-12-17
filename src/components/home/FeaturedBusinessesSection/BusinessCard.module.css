@@ -136,3 +136,23 @@
     display: none;
   }
 }
+
+/* Compact homepage card (client request 2026-12-02): no description, a smaller category tag, and the
+   call button on the right with WhatsApp pushed to the far left of the row. */
+.body .tag {
+  padding: 2px 12px;
+  font-size: 14px;
+}
+
+.body .name {
+  font-size: 19px;
+  line-height: 1.3;
+  margin-top: 10px;
+}
+
+/* Buttons sit at the bottom of the card even when names differ in length. */
+.body .actions {
+  margin-top: auto;
+  padding-top: var(--space-5);
+  justify-content: space-between;
+}

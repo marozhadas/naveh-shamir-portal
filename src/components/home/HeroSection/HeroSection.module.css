@@ -1,22 +1,30 @@
+/* ── Hero, per the Figma design (Frame 4) ─────────────────────────────────────────────────────
+   A rounded light-blue card over the washed-out neighbourhood photos. The family cut-out sits on the
+   left and rises above the card's top edge (the card itself does not clip — only its background
+   layer does), the title block sits on the right, and a plain row of outline icons follows. */
+
 .hero {
-  background: var(--color-bg-surface, #fff);
+  position: relative;
+  padding: 42px 24px 0;
 }
 
-/* Edge to edge: no side padding, no rounded card — the photo runs the full width right under the header. */
 .stage {
   position: relative;
-  overflow: hidden;
-  width: 100%;
-  min-height: clamp(380px, 36vw, 500px);
+  max-width: 1280px;
+  margin: 0 auto;
+  min-height: clamp(300px, 39vw, 580px);
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
 }
 
 .backgroundLayer {
   position: absolute;
   inset: 0;
   z-index: 0;
+  overflow: hidden;
+  border-radius: 28px;
+  background: var(--sky-300);
 }
 
 .backgroundImage {
@@ -24,125 +32,108 @@
   inset: 0;
   background-size: cover;
   background-position: center;
+  filter: grayscale(1) brightness(1.12);
   transition: opacity 1.5s ease-in-out;
 }
 
-/* A soft light veil, strongest right behind the text and fading toward the edges, keeps the dark headline readable on
-   every rotating photo (blue, pink, hazy and orange skies alike) while the photo itself stays vivid. */
+/* Light sky wash: almost white behind the title (right), more blue toward the family (left). */
 .veil {
   position: absolute;
   inset: 0;
+  background: linear-gradient(270deg, rgba(228, 245, 254, 0.86) 0%, rgba(170, 225, 250, 0.74) 45%, rgba(110, 200, 242, 0.66) 100%);
+}
+
+/* The photo is pre-cropped at the waist: it stands on the card's bottom edge, and at this width (about half the
+   card, as in the Figma example) the heads rise a little above the card's top edge. */
+.familyFrame {
+  position: absolute;
   z-index: 1;
-  background: radial-gradient(ellipse 62% 78% at 50% 46%, rgba(255, 255, 255, 0.72) 0%, rgba(255, 255, 255, 0.46) 52%, rgba(255, 255, 255, 0.08) 100%);
+  bottom: 0;
+  left: 2.7%;
+  width: 48.5%;
+  pointer-events: none;
+  /* The photos share one grid cell so they stack in place; each stands on the bottom edge. */
+  display: grid;
+  align-items: end;
+  justify-items: start;
+}
+
+/* At the top of the page the heads sit in front of everything, including the sticky header (z-index 30). */
+.familyFront {
+  z-index: 40;
+}
+
+.family {
+  grid-area: 1 / 1;
+  display: block;
+  width: 100%;
+  height: auto;
+  transition: opacity 1.2s ease-in-out;
 }
 
 .content {
   position: relative;
   z-index: 2;
-  width: 100%;
+  width: 54%;
   max-width: var(--hero-max-content-width, 920px);
-  padding: 56px 24px;
-  text-align: center;
+  padding: 48px 6% 48px 0;
+  text-align: start;
 }
 
 .title {
-  color: var(--navy-900);
-  font-size: clamp(36px, 5.6vw, 72px);
-  font-weight: var(--fw-black);
-  line-height: 1.12;
   margin: 0;
-  text-wrap: balance;
-  text-shadow: 0 1px 18px rgba(255, 255, 255, 0.6);
+  color: var(--navy-900);
+  font-size: clamp(48px, 8.6vw, 132px);
+  font-weight: var(--fw-black);
+  line-height: 0.95;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
 }
 
-.searchForm {
-  margin: 28px auto 0;
-  max-width: 720px;
+.tagline {
+  margin: 0.08em 0 0;
+  color: var(--navy-900);
+  font-size: clamp(24px, 3.9vw, 60px);
+  font-weight: var(--fw-light);
+  line-height: 1.1;
 }
 
-.searchField {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  background: #fff;
-  border-radius: var(--radius-pill, 999px);
-  box-shadow: 0 10px 34px rgba(30, 56, 87, 0.2);
-  padding: 8px 26px;
-  min-height: 62px;
-  box-sizing: border-box;
-  font-family: var(--font-family-base);
-}
-
-.searchField:focus-within {
-  box-shadow:
-    0 10px 34px rgba(30, 56, 87, 0.2),
-    0 0 0 3px rgba(30, 56, 87, 0.18);
-}
-
-.searchInput {
-  flex: 1;
-  min-width: 0;
-  min-height: 40px;
+.cta {
   border: none;
-  outline: none;
-  background: transparent;
-  font-size: 18px;
+  cursor: pointer;
   font-family: var(--font-family-base);
-  color: var(--color-text-primary);
-}
-
-.searchInput::placeholder {
-  color: var(--slate-600);
-}
-
-.searchInput::-webkit-search-cancel-button {
-  display: none;
-}
-
-.searchDivider {
-  width: 1px;
-  height: 28px;
-  background: var(--slate-200);
-  flex-shrink: 0;
-}
-
-.searchButton {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  width: 40px;
-  height: 40px;
-  flex-shrink: 0;
-  border: none;
-  border-radius: 50%;
-  background: transparent;
+  margin-top: clamp(18px, 2.6vw, 40px);
+  padding: 10px 24px;
+  border-radius: var(--radius-pill);
+  background: var(--yellow-500);
   color: var(--navy-900);
-  cursor: pointer;
-}
-
-.searchButton:hover {
-  background: var(--slate-100);
-}
-
-.searchButton:focus-visible {
-  outline: 2px solid var(--navy-900);
-  outline-offset: 2px;
-}
-
-.searchFeedback {
-  margin: var(--space-3) 0 0;
-  font-size: var(--fs-body-sm);
+  font-size: clamp(14px, 1.25vw, 18px);
   font-weight: var(--fw-bold);
-  color: var(--navy-900);
-  min-height: 1.4em;
+  text-decoration: none;
+  transition:
+    background var(--duration-base) var(--ease-standard),
+    transform var(--duration-base) var(--ease-standard);
 }
 
-/* ── Shortcut icons under the image ─────────────────────────────────────────────────────────── */
+.cta:hover {
+  background: var(--color-yellow-hover);
+  transform: translateY(-2px);
+}
+
+.cta:focus-visible {
+  outline: 3px solid var(--navy-900);
+  outline-offset: 3px;
+}
+
+/* ── Shortcut row: plain outline icons with a label under each, evenly spread ─────────────── */
 
 .shortcuts {
-  max-width: 1100px;
+  max-width: 1280px;
   margin: 0 auto;
-  padding: 28px 24px 12px;
+  padding: 44px 24px 8px;
+  scroll-margin-top: 110px;
 }
 
 .shortcutList {
@@ -151,18 +142,26 @@
   padding: 0;
   display: grid;
   grid-template-columns: repeat(5, 1fr);
-  gap: 16px;
+  gap: 12px;
 }
 
 .shortcut {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
+  padding: 8px 4px;
+  border-radius: var(--radius-md);
   color: var(--navy-900);
   text-decoration: none;
-  border-radius: var(--radius-md);
-  padding: 4px;
+}
+
+.shortcutIcon {
+  transition: transform var(--duration-base) var(--ease-standard);
+}
+
+.shortcut:hover .shortcutIcon {
+  transform: translateY(-3px);
 }
 
 .shortcut:focus-visible {
@@ -170,106 +169,80 @@
   outline-offset: 2px;
 }
 
-.shortcutCircle {
-  width: 68px;
-  height: 68px;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  transition: transform var(--duration-fast) var(--ease-standard);
-}
-
-.shortcut:hover .shortcutCircle {
-  transform: translateY(-3px);
-}
-
 .shortcutLabel {
-  font-size: 16px;
-  font-weight: var(--fw-bold);
+  font-size: 20px;
+  font-weight: var(--fw-regular);
+  line-height: 1.2;
   text-align: center;
-  line-height: 1.25;
-}
-
-.toneSlate {
-  background: #8d9ab5;
-  color: var(--navy-900);
-}
-
-.toneYellow {
-  background: var(--yellow-100);
-  color: var(--yellow-500);
-}
-
-.toneGreen {
-  background: var(--green-100);
-  color: var(--green-700);
-}
-
-.toneSky {
-  background: #d3e8fb;
-  color: var(--blue-700);
-}
-
-.toneBlue {
-  background: var(--blue-100);
-  color: var(--blue-700);
 }
 
 @media (max-width: 880px) {
+  .hero {
+    padding: 34px 12px 0;
+  }
+
+  /* Height follows the width (like the family photo does), so the heads rise just above the card on every phone and tablet. */
   .stage {
-    min-height: 340px;
+    min-height: max(140px, 44vw);
+  }
+
+  .backgroundLayer {
+    border-radius: 20px;
+  }
+
+  /* Two separate zones so the people never cover the text: the family takes the left 54%, the text the right 42%. */
+  /* Starts exactly at the card's left edge, and the clip follows the card's rounded bottom-left corner, so
+     nothing (a skirt, an elbow) pokes out of the card; only the top stays open for the heads. */
+  .familyFrame {
+    left: 0;
+    width: 54%;
+    justify-items: end;
+    clip-path: inset(-60% 0 0 0 round 0 0 0 20px);
   }
 
   .content {
-    padding: 40px 20px;
+    width: 42%;
+    padding: 18px 4% 18px 0;
   }
 
   .title {
-    font-size: clamp(30px, 8.6vw, 44px);
+    font-size: clamp(26px, 8vw, 56px);
   }
 
-  .searchForm {
-    margin-top: 22px;
+  .tagline {
+    font-size: clamp(14px, 4.2vw, 28px);
   }
 
-  .searchField {
-    padding: 6px 18px;
-    min-height: 54px;
-    gap: 10px;
-  }
-
-  .searchInput {
-    font-size: 16px;
+  .cta {
+    margin-top: 14px;
+    padding: 7px 10px;
+    font-size: 12px;
+    white-space: nowrap;
   }
 
   .shortcuts {
-    padding: 22px 12px 8px;
+    padding: 28px 8px 4px;
   }
 
   .shortcutList {
-    gap: 4px;
+    gap: 2px;
   }
 
-  .shortcut {
-    gap: 8px;
-    padding: 2px;
-  }
-
-  .shortcutCircle {
-    width: 52px;
-    height: 52px;
+  .shortcutIcon {
+    width: 30px;
+    height: 30px;
   }
 
   .shortcutLabel {
-    font-size: 12.5px;
+    font-size: 14px;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .family,
   .backgroundImage,
-  .shortcutCircle {
+  .cta,
+  .shortcutIcon {
     transition: none;
   }
 }

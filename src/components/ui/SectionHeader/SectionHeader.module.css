@@ -1,7 +1,8 @@
 .heading {
-  font-size: var(--fs-h2);
-  font-weight: var(--fw-black);
-  line-height: var(--lh-h2);
+  /* Figma (Frame 4): "הכירו את העסקים של השכונה" is a large, bold, plain heading. */
+  font-size: clamp(var(--fs-h2), 3vw, 42px);
+  font-weight: var(--fw-bold);
+  line-height: 1.2;
   color: var(--section-title-color, var(--color-text-primary));
   text-align: var(--section-title-align, start);
   margin: 0 0 var(--space-6);
