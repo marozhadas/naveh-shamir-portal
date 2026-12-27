@@ -1,0 +1,3 @@
+# SQL must reach the database byte-for-byte the same on every machine: with Windows line endings a function body gets a different hash
+# (the pre-migration check and the rollback tests compare them).
+*.sql text eol=lf

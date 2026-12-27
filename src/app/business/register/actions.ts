@@ -6,6 +6,9 @@ import { createPublicSupabaseClient } from "@/lib/supabase/public-client";
 import { createAdminSupabaseClient, isSupabaseAdminConfigured } from "@/lib/supabase/admin-client";
 import { getSupabaseSessionUser } from "@/lib/supabase/server-client";
 import { slugify } from "@/utils/slugify";
+import { getClientIp } from "@/utils/get-client-ip";
+import { checkRateLimit } from "@/lib/rate-limit";
+import { publishFreeRegistration } from "@/repositories/free-registration-publish";
 import { buildPrivacyConsentRecord } from "@/data/privacy-policy";
 import { getOpenNotificationForEntity } from "@/lib/admin/notifications";
 import { sendRegistrationNotificationEmail } from "@/lib/email/send-registration-notification-email";
@@ -17,7 +20,13 @@ export type BusinessRegistrationActionState = {
   message?: string;
   fieldErrors?: Partial<Record<keyof BusinessRegistrationFormValues, string[]>>;
   values: BusinessRegistrationFormValues;
+  /** On success: true when the business is already live (a free registration publishes at once since 2026-12-02); false = it waits for an admin. */
+  published?: boolean;
 };
+
+/** Free registration publishes without approval, so a visitor with no account is limited per address: 10 registrations an hour. */
+const FREE_REGISTRATION_MAX_PER_HOUR = 10;
+const RATE_LIMITED_MESSAGE = "נשלחו יותר מדי הרשמות מהכתובת הזו. נסו שוב בעוד כשעה.";
 
 const GENERIC_SERVER_ERROR_MESSAGE = "לא הצלחנו לשמור את העסק כרגע. הפרטים שמילאת נשמרו, ואפשר לנסות שוב בעוד רגע.";
 
@@ -50,8 +59,10 @@ function randomSuffix(): string {
 
 /**
  * Inserts a new registration as "pending" (RLS enforces this regardless of what we send — see
- * the create_business_registrations migration). It never becomes visible on the site until an
- * admin approves it from the hidden /admin page.
+ * the create_business_registrations migration). Since the business model of 2026-12-02 a FREE
+ * registration is then published at once (publishFreeRegistration, service role, only a pending
+ * free row); if that step is unavailable or fails the business stays pending until an admin
+ * approves it from the hidden /admin page, exactly as before.
  *
  * On any failure (validation or server), the submitted values are always returned in `values` so
  * the client never has to guess-and-refill — see RegisterBusinessForm.tsx for how that's used.
@@ -81,6 +92,10 @@ export async function submitBusinessRegistration(
   }
 
   const values = result.data;
+  // A free registration goes live without anyone checking it, so an anonymous visitor cannot create them without limit.
+  if (planTier === "free" && !(await checkRateLimit(`free-registration:${await getClientIp()}`, FREE_REGISTRATION_MAX_PER_HOUR, 3600))) {
+    return { status: "server-error", message: RATE_LIMITED_MESSAGE, values: raw };
+  }
   const sessionUser = await getSupabaseSessionUser();
   // Anonymous Basic submissions use the public client (RLS: owner_id must be NULL). A signed-in submitter's
   // owner_id comes from the server-side session, so that insert goes through the service role.
@@ -125,6 +140,7 @@ export async function submitBusinessRegistration(
     });
 
     if (!error) {
+      const published = planTier === "free" ? await publishFreeRegistration(registrationId) : false;
       // Fire-and-forget: a slow or failed email must never delay or fail the registration itself,
       // which already succeeded above. `after()` runs this once the response has been sent.
       if (isSupabaseAdminConfigured()) {
@@ -141,7 +157,7 @@ export async function submitBusinessRegistration(
           });
         });
       }
-      return { status: "success", values: EMPTY_FORM_VALUES };
+      return { status: "success", values: EMPTY_FORM_VALUES, published };
     }
 
     // Postgres unique_violation — retry with a different slug, not a real error to report.

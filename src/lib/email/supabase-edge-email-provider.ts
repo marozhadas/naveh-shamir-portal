@@ -1,6 +1,6 @@
 import "server-only";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin-client";
-import type { EmailProviderAdapter, SendAdminNotificationEmailParams, SendEmailResult } from "./email-provider";
+import type { EmailProviderAdapter, SendAdminNotificationEmailParams, SendEmailResult, SendTransactionalEmailParams } from "./email-provider";
 
 /**
  * Invokes the deployed `send-admin-notification-email` Supabase Edge Function using the
@@ -22,5 +22,15 @@ export class SupabaseEdgeFunctionEmailProvider implements EmailProviderAdapter {
       return { status: "failed", error: "Empty response from send-admin-notification-email." };
     }
     return { status: result.status, error: result.error };
+  }
+
+  /**
+   * Customer notices need a transactional email function, which does not exist yet: it belongs to the dedicated Resend module (the
+   * provider is chosen but NOT connected). Until then this reports "skipped" and calls nothing, so no notice is ever recorded as sent
+   * when no email left the system. Replace the body with the function call when that module lands.
+   */
+  async sendTransactionalEmail(params: SendTransactionalEmailParams): Promise<SendEmailResult> {
+    void params;
+    return { status: "skipped", error: "The transactional email transport is not connected yet (Resend module pending): nothing was sent." };
   }
 }

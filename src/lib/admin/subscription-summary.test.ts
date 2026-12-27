@@ -14,14 +14,13 @@ function makeSummary(overrides: Partial<AdminSubscriptionSummary> = {}): AdminSu
   const access: BusinessListingAccess = {
     canAppearInArchive: true,
     canOpenProfile: false,
-    canShowVerifiedBadge: false,
     canShowFullContactDetails: false,
     canShowGallery: false,
     canShowServices: false,
     canShowOpeningHours: false,
     canShowReviews: false,
     canSelfEdit: false,
-    canBeHomepageFeatured: false,
+    isPromoted: false,
     tier: "basic",
     reason: "basic-listing",
   };

@@ -22,7 +22,7 @@ export type SubscriptionOffer = {
 };
 
 export const SUBSCRIPTION_OFFERS: Record<OfferCode, SubscriptionOffer> = {
-  launch_standard: { code: "launch_standard", groupLabel: "רגיל", trialDays: 30, trialLabel: "30 ימי ניסיון" },
+  launch_standard: { code: "launch_standard", groupLabel: "רגיל", trialDays: 14, trialLabel: "14 ימי ניסיון" },
   pilot_2026: { code: "pilot_2026", groupLabel: "פיילוט", trialDays: 90, trialLabel: "90 ימי ניסיון — הטבת פיילוט" },
 };
 

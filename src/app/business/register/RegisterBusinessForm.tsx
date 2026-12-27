@@ -208,7 +208,9 @@ export function RegisterBusinessForm({ action = registerBusinessAction, planIntr
       <div className={styles.successBox} role="status">
         <p className={styles.successTitle}>ההרשמה נשלחה בהצלחה!</p>
         <p className={styles.successDetail}>
-          הפרטים ממתינים לבדיקה ואישור של צוות הפורטל. לאחר האישור העסק שלכם יופיע בארכיון העסקים.
+          {state.published
+            ? "העסק שלכם כבר מופיע בארכיון העסקים. כדי להציג עמוד עסק מלא עם גלריה ושירותים, אפשר להתחיל ניסיון חינם ב-Plus או ב-Premium."
+            : "הפרטים ממתינים לבדיקה ואישור של צוות הפורטל. לאחר האישור העסק שלכם יופיע בארכיון העסקים."}
         </p>
       </div>
     );

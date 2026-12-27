@@ -4,9 +4,9 @@ import { ConnectedHeader } from "@/editor/connected/ConnectedHeader";
 import { Footer } from "@/components/layout/Footer";
 import { defaultFooterSettings } from "@/editor/config/editor-defaults";
 import { BUSINESS_PLANS } from "@/data/business-plans";
-import { isBillingInterval } from "@/data/subscription-pricing";
+import { TRIAL_OFFER_LINE, isBillingInterval } from "@/data/subscription-pricing";
 import { getSupabaseSessionUser } from "@/lib/supabase/server-client";
-import { getPayMeConfigForRegistrant } from "@/lib/payme/flow-access";
+import { NO_CARD_TRIAL_DISCLAIMER, noCardTrialPriceLine } from "@/data/trial-lifecycle-copy";
 import { registrationReturnPath } from "@/utils/safe-return-path";
 import { OwnerAuthGate } from "@/components/auth/OwnerAuthGate/OwnerAuthGate";
 import { RegistrationFlow } from "../plus/RegistrationFlow";
@@ -28,10 +28,8 @@ export default async function RegisterPremiumPage({ searchParams }: RegisterPrem
   // only mounted once there is a session, so nothing a visitor typed can be lost to a login redirect;
   // the plan and billing interval live in this URL and ride through login as the return path.
   const sessionUser = await getSupabaseSessionUser();
-  // Step 6 (card entry; only saves the card, the business stays pending until an admin approves it) exists only when PayMe is open for THIS owner: live for everyone,
-  // sandbox only for the test emails. The public key is handed to this signed-in owner only.
-  const payMeConfig = sessionUser ? await getPayMeConfigForRegistrant(sessionUser.email) : null;
-  const payment = payMeConfig ? { hostedFieldsKey: payMeConfig.hostedFieldsKey, testMode: payMeConfig.env === "sandbox" } : null;
+  // Since the 2026-12-02 business model the registration takes NO card: the business goes live and the
+  // free trial starts the moment it is submitted. The card is entered later, from the day-10 payment link.
 
   return (
     <>
@@ -56,17 +54,15 @@ export default async function RegisterPremiumPage({ searchParams }: RegisterPrem
           </nav>
 
           <div className={styles.hero}>
-            <span className={styles.badge}>החבילה המתקדמת</span>
-            <h1 className={styles.title}>בואו נבנה לעסק שלכם נוכחות מלאה ומאומתת</h1>
+            <span className={styles.badge}>{TRIAL_OFFER_LINE}</span>
+            <h1 className={styles.title}>בואו נבנה לעסק שלכם נוכחות מלאה ובולטת</h1>
             <p className={styles.description}>
-              מלאו את פרטי העסק, הוסיפו תמונות, שירותים ושעות פעילות, וקבלו עמוד עסק מלא עם תגית עסק מאומת ואזור אישי
-              לניהול עצמאי.
+              מלאו את פרטי העסק, הוסיפו תמונות, שירותים ושעות פעילות, וקבלו עמוד עסק מלא ואזור אישי לניהול עצמאי. מהתשלום
+              הראשון העסק מתפרסם גם בעמוד הבית ומוצג ראשון בעמוד העסקים.
             </p>
-            <p className={styles.priceLine}>30 ימי ניסיון חינם. מחירי Premium הם מחירי השקה.</p>
+            <p className={styles.priceLine}>{noCardTrialPriceLine("Premium")}</p>
             <p className={styles.disclaimer}>
-              {payment
-                ? "בשלב האחרון של ההרשמה תזינו אמצעי תשלום. לא מתבצע חיוב עכשיו, והניסיון מתחיל רק לאחר אישור העסק."
-                : "בשלב זה לא נדרש אמצעי תשלום ולא מתבצע חיוב. הניסיון מתחיל רק לאחר אישור העסק והפעלה מפורשת."}
+              {NO_CARD_TRIAL_DISCLAIMER}
             </p>
           </div>
 
@@ -77,7 +73,6 @@ export default async function RegisterPremiumPage({ searchParams }: RegisterPrem
             initialBillingInterval={initialBillingInterval}
             billingIntervalFromUrl={isBillingInterval(interval)}
             authenticated={Boolean(sessionUser)}
-            payment={payment}
             gate={
               <OwnerAuthGate
                 planName="Premium"
@@ -87,10 +82,10 @@ export default async function RegisterPremiumPage({ searchParams }: RegisterPrem
             }
             features={[
               "כל מה שכלול ב-Plus",
-              'תגית "עסק מאומת"',
               "אזור אישי לעריכה עצמאית",
               "עריכה עצמאית ללא הגבלה",
-              "זכאות להופיע באזור העסקים הנבחרים בעמוד הבית (ההצגה נקבעת על ידי מנהל הפורטל)",
+              "פרסום העסק בעמוד הבית (מהתשלום הראשון)",
+              "הצגה ראשונה בעמוד העסקים (מהתשלום הראשון)",
             ]}
           />
         </div>

@@ -122,7 +122,7 @@ function resetAll() {
   db.registration = { ...REGISTRATION };
   db.existingSubscription = null;
   db.paymeSubscription = null;
-  db.paymentMethod = { provider_token: TOKEN, card_mask: "411111******1111" };
+  db.paymentMethod = { provider: "payme", provider_token: TOKEN, provider_customer_id: null, card_mask: "411111******1111" };
   db.ownerExists = true;
   db.subscriptionInsertError = null;
   db.registrationUpdateError = null;
@@ -218,16 +218,16 @@ describe("admin approval = activation - activateRegistrationOnApproval", () => {
     return activateRegistrationOnApproval(REGISTRATION_ID, "admin-1");
   }
 
-  it("Regular offer: 30 days; the saved token is the buyer_key; the price comes from the stored plan", async () => {
+  it("Regular offer: 14 days; the saved token is the buyer_key; the price comes from the stored plan", async () => {
     const result = await approve();
     expect(result.success).toBe(true);
     const sent = generateSubscription.mock.calls[0][0] as Record<string, unknown>;
     expect(sent.buyerKey).toBe(TOKEN);
-    expect(sent.startDate).toBe("07/11/2026");
+    expect(sent.startDate).toBe("22/10/2026");
     expect(sent.priceAgorot).toBe(3900);
     expect(sent.merchantSubscriptionId).toBe(REGISTRATION_ID);
-    expect(ops("business_subscriptions", "insert")[0].payload).toMatchObject({ offer_code: "launch_standard", trial_days: 30, status: "trialing", provider_subscription_id: "SUB-123456" });
-    if (result.success) expect(result).toMatchObject({ offerCode: "launch_standard", trialDays: 30 });
+    expect(ops("business_subscriptions", "insert")[0].payload).toMatchObject({ offer_code: "launch_standard", trial_days: 14, status: "trialing", provider_subscription_id: "SUB-123456" });
+    if (result.success) expect(result).toMatchObject({ offerCode: "launch_standard", trialDays: 14 });
   });
 
   it("Pilot offer (chosen by the admin before approving): 90 days", async () => {
@@ -250,7 +250,7 @@ describe("admin approval = activation - activateRegistrationOnApproval", () => {
     expect(order).toEqual(["generate-subscription", "insert-subscription", "update-registration"]);
     expect(ops("business_registrations", "update")[0].payload).toMatchObject({ status: "approved", active_plan_id: "plus", rejection_reason: null });
     const events = ops("business_events_log", "insert")[0].payload as { event_type: string; metadata: Record<string, unknown> }[];
-    expect(events.find((e) => e.event_type === "trial_started")?.metadata).toMatchObject({ activatedByAdminApproval: true, adminId: "admin-1", subPaymeId: "SUB-123456", subStartDate: "07/11/2026", trialDays: 30, offerCode: "launch_standard", priceAmountIls: 39 });
+    expect(events.find((e) => e.event_type === "trial_started")?.metadata).toMatchObject({ activatedByAdminApproval: true, adminId: "admin-1", subPaymeId: "SUB-123456", subStartDate: "22/10/2026", trialDays: 14, offerCode: "launch_standard", priceAmountIls: 39 });
   });
 
   it("approval without a saved buyer_key fails and approves nothing", async () => {
@@ -398,9 +398,28 @@ describe("the admin can see that a card is ready - and only its mask", () => {
   it("returns whether a card exists and the mask, never the token", async () => {
     const { getSavedPaymentMethodInfo } = await import("./supabase-subscription-service");
     const info = await getSavedPaymentMethodInfo(REGISTRATION_ID);
-    expect(info).toEqual({ hasPaymentMethod: true, cardMask: "411111******1111" });
+    expect(info).toEqual({ hasPaymentMethod: true, cardMask: "411111******1111", provider: "payme" });
     expect(JSON.stringify(info)).not.toContain(TOKEN);
     db.paymentMethod = null;
-    expect(await getSavedPaymentMethodInfo(REGISTRATION_ID)).toEqual({ hasPaymentMethod: false, cardMask: null });
+    expect(await getSavedPaymentMethodInfo(REGISTRATION_ID)).toEqual({ hasPaymentMethod: false, cardMask: null, provider: null });
+  });
+
+  it("a SUMIT card is recognised by provider and SUMIT customer id - no token needed - and only its mask is returned", async () => {
+    const { getSavedPaymentMethodInfo } = await import("./supabase-subscription-service");
+    db.paymentMethod = { provider: "sumit", provider_token: null, provider_customer_id: "7000000001", provider_payment_method_id: "7000000002", card_mask: "XXXXXXXXXXXX0772" };
+    const info = await getSavedPaymentMethodInfo(REGISTRATION_ID);
+    expect(info).toEqual({ hasPaymentMethod: true, cardMask: "XXXXXXXXXXXX0772", provider: "sumit" });
+    expect(JSON.stringify(info)).not.toMatch(/7000000001|7000000002/); // ids stay server-side
+  });
+
+  it("a SUMIT row without a valid customer id, or a row of an unknown provider, is NOT a usable card", async () => {
+    const { getSavedPaymentMethodInfo } = await import("./supabase-subscription-service");
+    const none = { hasPaymentMethod: false, cardMask: null, provider: null };
+    db.paymentMethod = { provider: "sumit", provider_token: null, provider_customer_id: null, card_mask: "XXXXXXXXXXXX0772" };
+    expect(await getSavedPaymentMethodInfo(REGISTRATION_ID)).toEqual(none);
+    db.paymentMethod = { provider: "sumit", provider_token: null, provider_customer_id: "abc", card_mask: "XXXXXXXXXXXX0772" };
+    expect(await getSavedPaymentMethodInfo(REGISTRATION_ID)).toEqual(none);
+    db.paymentMethod = { provider: "other", provider_customer_id: "1", card_mask: "x" };
+    expect(await getSavedPaymentMethodInfo(REGISTRATION_ID)).toEqual(none);
   });
 });

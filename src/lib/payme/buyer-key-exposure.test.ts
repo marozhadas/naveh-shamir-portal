@@ -20,11 +20,12 @@ const rel = (file: string) => path.relative(SRC, file).replace(/\\/g, "/");
 describe("the buyer_key (the saved Hosted Fields token) stays server-side", () => {
   it("is read from the database in exactly one module: the subscription service (plus the row type in types/billing.ts; the SUMIT save flow only ever WRITES null there)", () => {
     const readers = files.filter((file) => read(file).includes("provider_token")).map(rel).sort();
-    expect(readers).toEqual(["repositories/sumit-payment-method-service.ts", "repositories/supabase-subscription-service.ts", "types/billing.ts"]);
+    // (2026-12-02: the "continue the subscription" page saves a SUMIT card too - it only ever WRITES null there, checked below.)
+    expect(readers).toEqual(["repositories/continue-subscription-service.ts", "repositories/sumit-payment-method-service.ts", "repositories/supabase-subscription-service.ts", "types/billing.ts"]);
   });
 
-  it("the SUMIT save flow never reads the column and writes only null into it", () => {
-    const source = read(path.join(SRC, "repositories/sumit-payment-method-service.ts")).replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+  it.each(["repositories/sumit-payment-method-service.ts", "repositories/continue-subscription-service.ts"])("the SUMIT save flow (%s) never reads the column and writes only null into it", (file) => {
+    const source = read(path.join(SRC, file)).replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
     const mentions = (source.match(/provider_token[^\n]*/g) ?? []).map((line) => line.trim());
     expect(mentions).toEqual(["provider_token: null,"]);
     expect(source).not.toMatch(/select\([^)]*provider_token/);
@@ -47,10 +48,10 @@ describe("the buyer_key (the saved Hosted Fields token) stays server-side", () =
     for (const payload of upserts) expect(payload).toContain("provider_customer_id: null, provider_payment_method_id: null");
   });
 
-  it("is never selected for the admin: the admin helper selects only the card mask", () => {
+  it("is never selected for the admin: the admin helper selects only the provider, the mask and the SUMIT customer id", () => {
     const service = read(path.join(SRC, "repositories/supabase-subscription-service.ts"));
     const helper = service.slice(service.indexOf("export async function getSavedPaymentMethodInfo"), service.indexOf("export type CancelForRejectionResult"));
-    expect(helper).toContain('.select("card_mask")');
+    expect(helper).toContain('.select("provider, card_mask, provider_customer_id")');
     expect(helper).not.toContain("provider_token");
   });
 

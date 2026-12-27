@@ -9,13 +9,13 @@ function build(overrides: Partial<typeof ROW> = {}, now: Date = NOW) {
 }
 
 describe("buildSubscriptionPlan - what the PayMe subscription is created from (server side only)", () => {
-  it("regular offer: 30 trial days and sub_start_date 30 days ahead", () => {
+  it("regular offer: 14 trial days and sub_start_date 14 days ahead", () => {
     const result = build();
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.plan.offerCode).toBe("launch_standard");
-    expect(result.plan.trialDays).toBe(30);
-    expect(result.plan.subStartDate).toBe("07/11/2026");
+    expect(result.plan.trialDays).toBe(14);
+    expect(result.plan.subStartDate).toBe("22/10/2026");
     expect(result.plan.subStartDate).toMatch(/^\d{2}\/\d{2}\/\d{4}$/);
   });
 
@@ -29,7 +29,7 @@ describe("buildSubscriptionPlan - what the PayMe subscription is created from (s
   });
 
   it("the trial end instant matches the trial days (the same offer snapshot)", () => {
-    for (const [offer, days] of [["launch_standard", 30], ["pilot_2026", 90]] as const) {
+    for (const [offer, days] of [["launch_standard", 14], ["pilot_2026", 90]] as const) {
       const result = build({ offer_code: offer });
       if (!result.ok) throw new Error("expected ok");
       expect(new Date(result.plan.trialEndsAt).getTime() - new Date(result.plan.trialStartedAt).getTime()).toBe(days * 24 * 60 * 60 * 1000);
@@ -87,7 +87,7 @@ describe("buildSubscriptionPlan - what the PayMe subscription is created from (s
     const result = buildSubscriptionPlan({ ...ROW, price: 1, trial_days: 3650, sub_start_date: "01/01/2020" } as never, NOW);
     if (!result.ok) throw new Error("expected ok");
     expect(result.plan.priceAgorot).toBe(3900);
-    expect(result.plan.trialDays).toBe(30);
-    expect(result.plan.subStartDate).toBe("07/11/2026");
+    expect(result.plan.trialDays).toBe(14);
+    expect(result.plan.subStartDate).toBe("22/10/2026");
   });
 });

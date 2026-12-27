@@ -5,7 +5,6 @@ import { Card } from "@/components/ui/Card";
 import { CategoryTag } from "@/components/ui/CategoryTag";
 import { Button } from "@/components/ui/Button";
 import { WhatsAppIcon } from "@/components/ui/WhatsAppIcon";
-import { VerifiedBusinessBadge } from "@/components/ui/VerifiedBusinessBadge/VerifiedBusinessBadge";
 import { getCategoryLabel } from "@/data/business-categories";
 import { createWhatsappLink } from "@/utils/create-whatsapp-link";
 import { normalizePhoneForTelLink } from "@/utils/normalize-phone-for-tel-link";
@@ -65,7 +64,6 @@ export function BusinessCard({ business, access }: BusinessCardProps) {
           <PlaceholderIcon size={36} strokeWidth={1.5} />
         </div>
       )}
-      {access.canShowVerifiedBadge && <VerifiedBusinessBadge className={styles.verifiedBadgeOverlay} />}
     </div>
   );
 

@@ -2,7 +2,8 @@
 
 import { createAdminSupabaseClient, isSupabaseAdminConfigured } from "@/lib/supabase/admin-client";
 import { getSupabaseSessionUser } from "@/lib/supabase/server-client";
-import { slugify } from "@/utils/slugify";
+import { registrationSlug } from "@/utils/registration-slug";
+import { activateNoCardTrialAtRegistration } from "@/repositories/no-card-trial-activation";
 import { buildPrivacyConsentRecord } from "@/data/privacy-policy";
 import { uploadBusinessMedia } from "@/repositories/business-media-service";
 import { plusBusinessRegistrationSchema } from "./schema";
@@ -39,16 +40,16 @@ export type SubmitPlusRegistrationState = {
   status: "idle" | "validation-error" | "server-error" | "auth-required" | "success";
   message?: string;
   fieldErrors?: Record<string, string[]>;
-  /** Set on success: the id of the pending registration just created (the payment step points at it; the server re-checks ownership). */
+  /** Set on success: the id of the registration just created. */
   registrationId?: string;
+  /** Set on success: whether the free trial really started (the business is live). False = saved as pending; an admin activates it. */
+  trialStarted?: boolean;
+  /** Set when trialStarted: when the trial ends (ISO). */
+  trialEndsAt?: string;
 };
 
 const AUTH_REQUIRED_MESSAGE = "ההתחברות פגה. יש להתחבר מחדש — מומלץ בלשונית חדשה, כדי שהפרטים שמילאתם לא יאבדו — ואז לשלוח שוב.";
 const GENERIC_SERVER_ERROR_MESSAGE = "לא הצלחנו לשמור את העסק כרגע. הפרטים שמילאת נשמרו, ואפשר לנסות שוב בעוד רגע.";
-
-function randomSuffix(): string {
-  return Math.random().toString(36).slice(2, 6);
-}
 
 /**
  * The single insert path shared by /business/register/plus and /business/register/premium.
@@ -57,10 +58,10 @@ function randomSuffix(): string {
  * overwritten with it, so a POST crafted directly against this action can never register a
  * business under a different tier than the route it was submitted from.
  *
- * Deliberately does NOT start a trial, flip the business to "approved", grant the verified badge,
- * or open self-edit access — spec: those only happen after an admin approves the registration AND
- * a separate, explicit activation happens (not yet built). Until then this only ever writes
- * trial_status="not-started" regardless of plan.
+ * Business model of 2026-12-02: no card and no admin approval. The row is inserted as pending and
+ * then, in the same request, activateNoCardTrialAtRegistration starts the free trial and publishes it
+ * (status approved, active_plan_id = the plan). If that second step fails for any reason the business
+ * simply stays pending - exactly the old state an admin can still approve - and the owner is told so.
  *
  * If the submitter is already signed in (Google, username/password, or magic link — any method),
  * their session is read server-side (never trusted from client input) and `owner_id` is set
@@ -106,10 +107,8 @@ async function submitExtendedBusinessRegistration(
   // the public key to register a business under someone else), and this path always sets an owner.
   if (!isSupabaseAdminConfigured()) return { status: "server-error", message: GENERIC_SERVER_ERROR_MESSAGE };
   const supabase = createAdminSupabaseClient();
-  const baseSlug = slugify(values.businessName);
-
   for (let attempt = 0; attempt < 4; attempt += 1) {
-    const slug = attempt === 0 ? baseSlug : slugify(values.businessName, randomSuffix());
+    const slug = registrationSlug(values.businessName, attempt);
     const { error } = await supabase.from("business_registrations").insert({
       id: values.registrationId,
       owner_id: sessionUser.id,
@@ -144,10 +143,7 @@ async function submitExtendedBusinessRegistration(
       promotion: values.promotion,
       plan_tier: values.planId,
       selected_billing_interval: values.billingInterval ?? "monthly",
-      // Every fresh registration starts inactive — activated later by a trial (startRealBusinessTrial)
-      // or an admin (changeBusinessPlanAction), never at registration time itself. This is the fix
-      // for the "Plus registered as Basic" bug: the wizard already correctly wrote plan_tier="plus"
-      // here, but nothing downstream ever read it — activePlanId now carries the live decision.
+      // Inserted inactive; activateNoCardTrialAtRegistration (below) flips it to the plan together with the trial.
       active_plan_id: "basic",
       trial_status: "not-started",
       publication_consent: values.publicationConsent,
@@ -161,7 +157,14 @@ async function submitExtendedBusinessRegistration(
       ...buildPrivacyConsentRecord(),
     });
 
-    if (!error) return { status: "success", registrationId: values.registrationId };
+    if (!error) {
+      const trial = await activateNoCardTrialAtRegistration(values.registrationId, sessionUser.id);
+      if (!trial.success) {
+        console.error("[submitExtendedBusinessRegistration] trial not started, business left pending:", trial.reason);
+        return { status: "success", registrationId: values.registrationId, trialStarted: false };
+      }
+      return { status: "success", registrationId: values.registrationId, trialStarted: true, trialEndsAt: trial.trialEndsAt };
+    }
 
     if (error.code === "23505") continue; // slug collision — retry with a suffixed slug
     console.error("[submitExtendedBusinessRegistration] insert failed:", error.code, error.message);

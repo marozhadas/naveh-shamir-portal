@@ -117,7 +117,7 @@ describe("startRealBusinessTrialWithPaymentMethod - the PayMe sandbox flow", () 
     expect(sent.buyerKey).toBe(TOKEN);
     expect(sent.priceAgorot).toBe(3900);
     expect(sent.iterationType).toBe(3);
-    expect(sent.startDate).toBe("07/11/2026"); // 30 days ahead: the first charge is in the future, never at tokenization
+    expect(sent.startDate).toBe("22/10/2026"); // 14 days ahead: the first charge is in the future, never at tokenization
     expect(sent.merchantSubscriptionId).toBe(REGISTRATION_ID);
     expect(String(sent.callbackUrl)).toBe(`https://neveshamir.co.il/api/webhooks/payme/${"w".repeat(40)}`);
   });
@@ -140,10 +140,10 @@ describe("startRealBusinessTrialWithPaymentMethod - the PayMe sandbox flow", () 
     expect(inserted("business_subscriptions")).toMatchObject({ billing_interval: "yearly", price_amount_ils: 390 });
   });
 
-  it("regular offer: 30 days", async () => {
+  it("regular offer: 14 days", async () => {
     await start();
-    expect((generateSubscription.mock.calls[0][0] as Record<string, unknown>).startDate).toBe("07/11/2026");
-    expect(inserted("business_subscriptions")).toMatchObject({ offer_code: "launch_standard", trial_days: 30 });
+    expect((generateSubscription.mock.calls[0][0] as Record<string, unknown>).startDate).toBe("22/10/2026");
+    expect(inserted("business_subscriptions")).toMatchObject({ offer_code: "launch_standard", trial_days: 14 });
   });
 
   it("pilot offer: 90 days", async () => {
@@ -161,7 +161,7 @@ describe("startRealBusinessTrialWithPaymentMethod - the PayMe sandbox flow", () 
       payment_provider: "payme",
       provider_subscription_id: "SUB-123456",
       offer_code: "launch_standard",
-      trial_days: 30,
+      trial_days: 14,
       billing_interval: "monthly",
       price_amount_ils: 39,
       price_version: "launch-2026",
@@ -169,7 +169,7 @@ describe("startRealBusinessTrialWithPaymentMethod - the PayMe sandbox flow", () 
     expect(log.find((e) => e.table === "business_registrations" && e.op === "update")?.payload).toEqual({ active_plan_id: "plus" });
     const events = log.find((e) => e.table === "business_events_log")?.payload as { event_type: string; metadata: Record<string, unknown> }[];
     const snapshot = events.find((e) => e.event_type === "trial_started")?.metadata;
-    expect(snapshot).toMatchObject({ offerCode: "launch_standard", trialDays: 30, billingInterval: "monthly", priceAmountIls: 39, subStartDate: "07/11/2026", subPaymeId: "SUB-123456" });
+    expect(snapshot).toMatchObject({ offerCode: "launch_standard", trialDays: 14, billingInterval: "monthly", priceAmountIls: 39, subStartDate: "22/10/2026", subPaymeId: "SUB-123456" });
   });
 
   it("never stores card number, CVV or expiry - only the token and the masked card", async () => {

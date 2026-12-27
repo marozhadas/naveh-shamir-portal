@@ -32,6 +32,8 @@ import { decideOfferChange } from "@/domain/decide-offer-change";
 import { getOffer, type OfferCode } from "@/data/subscription-offers";
 import { isValidBusinessSlug } from "@/utils/business-slug";
 import { activateRegistrationOnApproval, cancelPayMeSubscriptionForRejection, getSavedPaymentMethodInfo } from "@/repositories/supabase-subscription-service";
+import { activateSumitTrialOnApproval } from "@/repositories/sumit-trial-activation";
+import { cancelSumitTrialForRejection } from "@/repositories/sumit-trial-cancellation";
 import { decideApprovalPath } from "@/domain/decide-registration-approval";
 import { recordSlugRedirect } from "@/repositories/business-slug-redirect-repository";
 import { checkBusinessManagementEligibility, BUSINESS_MANAGEMENT_INELIGIBILITY_MESSAGE } from "@/utils/business-management-access";
@@ -73,6 +75,7 @@ const ACTIVATION_FAILURE_MESSAGE: Record<string, string> = {
   "payme-not-configured": "הסליקה אינה מוגדרת, ולכן לא ניתן ליצור מנוי. העסק נשאר ממתין ולא פורסם.",
   "already-exists": "כבר קיים מנוי לעסק הזה. העסק נשאר ממתין.",
   "invalid-plan": "החבילה, מסלול החיוב או קבוצת ההטבה של העסק אינם תקינים. העסק נשאר ממתין ולא פורסם.",
+  "approve-failed-sumit": "האישור לא הושלם: תקופת הניסיון לא נשמרה והעסק נשאר ממתין ולא פורסם. לא בוצע חיוב. אפשר לנסות שוב.",
   "payme-rejected": "יצירת המנוי ב-PayMe נכשלה. העסק נשאר ממתין, לא פורסם, לא התחילה תקופת ניסיון ולא נרשמה הכנסה. אפשר לנסות שוב.",
   "approve-failed": "האישור לא הושלם: המנוי בוטל והעסק נשאר ממתין ולא פורסם. אפשר לנסות שוב.",
   "unknown-error": "האישור נכשל. העסק נשאר ממתין ולא פורסם. אפשר לנסות שוב.",
@@ -86,7 +89,7 @@ const APPROVAL_BLOCKED_MESSAGE = {
 /**
  * The admin's approval. For a paid business that saved a card in registration step 6, approving IS the activation (the owner
  * does nothing afterwards): the server validates, creates the PayMe subscription from the database-stored plan and the offer the
- * admin set (launch_standard = 30 days, pilot_2026 = 90), validates the sub_payme_id, writes the trial, and only then approves
+ * admin set (launch_standard = 14 days, pilot_2026 = 90), validates the sub_payme_id, writes the trial, and only then approves
  * and publishes - activateRegistrationOnApproval. If any step fails the business stays pending and the admin gets a clear message.
  * Anything else (free plan, or PayMe not live and no card) keeps the earlier behaviour: status only.
  *
@@ -99,13 +102,24 @@ export async function approveRegistrationAction(registrationId: string): Promise
   if (!registration) throw new Error("ההרשמה לא נמצאה.");
 
   const savedMethod = await getSavedPaymentMethodInfo(registrationId);
-  const path = decideApprovalPath({ planTier: registration.plan_tier, hasPaymentMethod: savedMethod.hasPaymentMethod, paymeEnv: getPayMeConfig()?.env ?? null });
+  const path = decideApprovalPath({ planTier: registration.plan_tier, hasPaymentMethod: savedMethod.hasPaymentMethod, paymeEnv: getPayMeConfig()?.env ?? null, paymentMethodProvider: savedMethod.provider });
   if (path === "blocked-payme-not-configured") return { status: "error", message: APPROVAL_BLOCKED_MESSAGE[path], code: PAYMENTS_TEMPORARILY_UNAVAILABLE };
   if (path === "blocked-no-payment-method") return { status: "error", message: APPROVAL_BLOCKED_MESSAGE[path] };
 
   let trialDays: number | null = null;
   let offerCode: string | null = null;
-  if (path === "activate") {
+  let sumitTrial = false;
+  if (path === "activate-sumit-trial") {
+    // A saved SUMIT card: approving starts the trial and publishes. No payment-provider call, no charge (activateSumitTrialOnApproval).
+    const activation = await activateSumitTrialOnApproval(registrationId, adminId);
+    if (!activation.success) {
+      const key = activation.reason === "approve-failed" ? "approve-failed-sumit" : activation.reason;
+      return { status: "error", message: ACTIVATION_FAILURE_MESSAGE[key] ?? ACTIVATION_FAILURE_MESSAGE["unknown-error"] };
+    }
+    trialDays = activation.trialDays;
+    offerCode = activation.offerCode;
+    sumitTrial = true;
+  } else if (path === "activate") {
     const activation = await activateRegistrationOnApproval(registrationId, adminId);
     if (!activation.success) return { status: "error", message: ACTIVATION_FAILURE_MESSAGE[activation.reason] ?? ACTIVATION_FAILURE_MESSAGE["unknown-error"] };
     trialDays = activation.trialDays;
@@ -120,7 +134,7 @@ export async function approveRegistrationAction(registrationId: string): Promise
     action: "business-approved",
     entityType: "business-registration",
     entityId: registrationId,
-    metadata: { businessName: registration.business_name, ...(trialDays !== null ? { trialStarted: true, trialDays, offerCode } : {}) },
+    metadata: { businessName: registration.business_name, ...(trialDays !== null ? { trialStarted: true, trialDays, offerCode } : {}), ...(sumitTrial ? { provider: "sumit", charged: false } : {}) },
   });
 
   revalidateBusinessViews(registrationId);
@@ -128,6 +142,11 @@ export async function approveRegistrationAction(registrationId: string): Promise
 }
 
 export type RejectActionState = { error: string | null; success: boolean };
+
+const SUMIT_TRIAL_NOT_ELIGIBLE_MESSAGE = "לעסק יש מנוי SUMIT שאינו מנוי ניסיון ללא חיוב (ייתכן שכבר חויב או שאינו בתקופת ניסיון), ולכן הדחייה לא בוצעה. יש לטפל בו ידנית.";
+const SUMIT_TRIAL_CANCEL_FAILED_MESSAGE = "לא הצלחנו לסיים את מנוי הניסיון של העסק, ולכן הדחייה לא בוצעה. נסו שוב בעוד רגע.";
+const REJECTION_NOT_SAVED_MESSAGE = "הדחייה לא נשמרה והעסק לא נדחה. נסו שוב בעוד רגע.";
+const REJECTION_NOT_SAVED_AFTER_TRIAL_ENDED_MESSAGE = "מנוי הניסיון של העסק הסתיים, אבל הדחייה לא נשמרה והעסק עדיין לא נדחה. אפשר ללחוץ על דחייה שוב: הפעולה בטוחה להרצה חוזרת.";
 
 export async function rejectRegistrationAction(
   registrationId: string,
@@ -151,14 +170,31 @@ export async function rejectRegistrationAction(
     return { error: "לא הצלחנו לבטל את המנוי ב-PayMe, ולכן הדחייה לא בוצעה. נסו שוב בעוד רגע, או בטלו את המנוי ב-PayMe ידנית.", success: false };
   }
 
-  await updateRegistrationStatus(registrationId, "rejected", { rejection_reason: reason });
+  // A SUMIT trial (started by approving a business with a saved SUMIT card) is ended here too - locally, no provider call, no charge -
+  // BEFORE the status changes, for the same reason as above: a rejected business must never keep an active trial. It only ever applies to a
+  // trial that was never billed; anything else with the SUMIT provider stops the rejection for a human to look at (money may be involved).
+  const sumitTrial = await cancelSumitTrialForRejection(registrationId, adminId);
+  if (!sumitTrial.success) {
+    return {
+      error: sumitTrial.reason === "not-eligible" ? SUMIT_TRIAL_NOT_ELIGIBLE_MESSAGE : SUMIT_TRIAL_CANCEL_FAILED_MESSAGE,
+      success: false,
+    };
+  }
+
+  try {
+    await updateRegistrationStatus(registrationId, "rejected", { rejection_reason: reason });
+  } catch (error) {
+    console.error("[rejectRegistrationAction] could not save the rejection:", error instanceof Error ? error.message : "unknown");
+    // Never report success for a business that was not rejected. The trial (if there was one) is already ended; running this again is safe.
+    return { error: sumitTrial.outcome === "canceled" ? REJECTION_NOT_SAVED_AFTER_TRIAL_ENDED_MESSAGE : REJECTION_NOT_SAVED_MESSAGE, success: false };
+  }
   await resolveNotificationForEntity("business-registration", registrationId, adminId);
   await recordAuditLog({
     adminId,
     action: "business-rejected",
     entityType: "business-registration",
     entityId: registrationId,
-    metadata: { businessName: registration.business_name, reason },
+    metadata: { businessName: registration.business_name, reason, ...(sumitTrial.outcome === "canceled" ? { sumitTrialCanceled: true, charged: false } : {}) },
   });
 
   revalidateBusinessViews(registrationId);

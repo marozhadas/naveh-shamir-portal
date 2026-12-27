@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { BillingIntervalToggle } from "@/components/pricing/BillingIntervalToggle";
-import { LAUNCH_PRICE_LABEL, formatPriceWithInterval, type BillingInterval } from "@/data/subscription-pricing";
+import { LAUNCH_PRICE_LABEL, TRIAL_OFFER_LINE, formatPriceWithInterval, type BillingInterval } from "@/data/subscription-pricing";
 import type { BusinessPlan } from "@/data/business-plans";
 import styles from "./plans.module.css";
 
@@ -40,7 +40,7 @@ export function PlansGrid({ plans }: PlansGridProps) {
               ) : (
                 <p className={styles.price}>חינם</p>
               )}
-              {plan.trialDays && <p className={styles.trialNote}>{plan.trialDays} ימי ניסיון חינם, במסלול החודשי ובמסלול השנתי</p>}
+              {plan.trialDays && <p className={styles.trialNote}>{TRIAL_OFFER_LINE}, במסלול החודשי ובמסלול השנתי</p>}
               <p className={styles.planDescription}>{plan.description}</p>
               <ul className={styles.featureList}>
                 {plan.features.map((feature) => (

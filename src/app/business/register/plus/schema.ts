@@ -157,7 +157,7 @@ function crossFieldRefine(values: z.infer<typeof plusBusinessRegistrationObjectS
     ctx.addIssue({ code: "custom", path: ["serviceArea"], message: "יש להזין אזור שירות" });
   }
   if (values.planId === "plus" && values.trialConsent !== true) {
-    ctx.addIssue({ code: "custom", path: ["trialConsent"], message: "יש לאשר את הפעלת 30 ימי הניסיון" });
+    ctx.addIssue({ code: "custom", path: ["trialConsent"], message: "יש לאשר את תחילת ימי הניסיון" });
   }
   if (values.planId === "premium" && values.dashboardAccessConsent !== true) {
     ctx.addIssue({
@@ -222,7 +222,7 @@ export function plusStepFiveSchema(planId: "plus" | "premium") {
   const base = plusBusinessRegistrationObjectSchema.pick({ publicationConsent: true, termsAccepted: true, privacyConsent: true, trialConsent: true, dashboardAccessConsent: true });
   return base.superRefine((values, ctx) => {
     if (planId === "plus" && values.trialConsent !== true) {
-      ctx.addIssue({ code: "custom", path: ["trialConsent"], message: "יש לאשר את הפעלת 30 ימי הניסיון" });
+      ctx.addIssue({ code: "custom", path: ["trialConsent"], message: "יש לאשר את תחילת ימי הניסיון" });
     }
     if (planId === "premium" && values.dashboardAccessConsent !== true) {
       ctx.addIssue({ code: "custom", path: ["dashboardAccessConsent"], message: "יש לאשר קבלת גישה מאובטחת לאזור האישי במייל" });

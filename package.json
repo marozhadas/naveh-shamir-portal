@@ -8,11 +8,20 @@
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
-    "sumit:lab": "vitest run --config scripts/sumit-lab/vitest.config.ts"
+    "sumit:lab": "vitest run --config scripts/sumit-lab/vitest.config.ts",
+    "billing:db-test": "vitest run --config scripts/billing-db-test/vitest.config.ts",
+    "email:check": "node scripts/resend-check/check.mjs",
+    "email:send-one": "node scripts/resend-check/send-one.mjs",
+    "inventory": "node scripts/inventory/migration-inventory.mjs",
+    "backup:manifest": "node scripts/backup/backup-check.mjs snapshot",
+    "backup:public-only": "node scripts/backup/backup-check.mjs public-only",
+    "backup:verify":"node scripts/backup/backup-check.mjs verify",
+    "backup:compare": "node scripts/backup/backup-check.mjs compare"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.4",
     "@supabase/supabase-js": "^2.111.0",
+    "jquery": "3.7.1",
     "lucide-react": "^1.27.0",
     "next": "16.2.12",
     "react": "19.2.4",
@@ -22,10 +31,12 @@
   },
   "devDependencies": {
     "@types/node": "^20",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "16.2.12",
+    "pg": "^8.23.1",
     "typescript": "^5",
     "vitest": "^4.1.10"
   }

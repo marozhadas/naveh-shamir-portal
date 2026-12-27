@@ -19,7 +19,9 @@ import {
   type WizardErrors,
 } from "./validation";
 import type { PlusBusinessRegistrationInput } from "@/types/business-plus-registration";
-import { PaymentMethodTrialForm } from "@/components/business-dashboard/PaymentMethodTrialForm/PaymentMethodTrialForm";
+import { SumitCardStep } from "@/components/business-dashboard/SumitCardForm/SumitCardStep";
+import { REVIEW_BILLING_LEGEND, REVIEW_PAYMENT_CONSENT, REVIEW_PAYMENT_CONSENT_ERROR, REVIEW_PAYMENT_CONSENT_LABEL, REVIEW_PAYMENT_NOTE, STEP6_INTRO } from "@/lib/sumit/registration-copy";
+import type { SumitRegistrationPayment } from "@/lib/sumit/registration-access";
 import { BILLING_INTERVALS, BILLING_INTERVAL_LABEL, LAUNCH_PRICE_LABEL, TRIAL_DAYS, formatPriceWithInterval, getCurrentPrice, type BillingInterval } from "@/data/subscription-pricing";
 import styles from "./plus-wizard.module.css";
 
@@ -107,12 +109,13 @@ const FIELD_LABEL: Record<string, string> = {
   publicationConsent: "אישור פרסום הפרטים",
   termsAccepted: "אישור תנאי השימוש",
   privacyConsent: "אישור מדיניות הפרטיות",
-  trialConsent: "אישור 30 ימי הניסיון",
+  trialConsent: `אישור ${TRIAL_DAYS} ימי הניסיון`,
   dashboardAccessConsent: "אישור גישה לאזור האישי",
 };
 
 /** Human label for an error key shown in a step's error summary — services/hours get a dynamic, position-aware label instead of a static lookup. */
-function labelForErrorKey(key: string): string {
+function labelForErrorKey(key: string, paymentEnabled = false): string {
+  if (key === "trialConsent" && paymentEnabled) return REVIEW_PAYMENT_CONSENT_LABEL;
   if (key.startsWith("service-title-")) return `שירות ${Number(key.split("-")[2]) + 1} — שם השירות`;
   if (key.startsWith("service-desc-")) return `שירות ${Number(key.split("-")[2]) + 1} — תיאור`;
   if (key.startsWith("service-price-")) return `שירות ${Number(key.split("-")[2]) + 1} — מחיר`;
@@ -206,11 +209,11 @@ type PlusRegistrationWizardProps = {
   /** Reports the selected billing track (the value that will be submitted) whenever it changes, so the plan summary card can mirror it. */
   onBillingIntervalChange?: (interval: BillingInterval) => void;
   /**
-   * Present only when the server decided PayMe is open for this signed-in owner: adds step 6 (card entry). That step only saves the
-   * tokenized card - the business stays pending until an admin approves it, and the approval starts the trial. Absent = the
-   * registration ends at step 5 as before.
+   * Present only when the server decided the SUMIT card step is open for this signed-in owner (SUMIT_TEST_EMAILS, test organization):
+   * adds step 6 (card entry). That step only SAVES the card - no charge, no subscription, no trial; the business stays pending.
+   * Absent = the registration ends at step 5 as before.
    */
-  payment?: { hostedFieldsKey: string; testMode: boolean } | null;
+  payment?: SumitRegistrationPayment | null;
 };
 
 export function PlusRegistrationWizard({ planId, initialBillingInterval = "monthly", billingIntervalFromUrl = false, onBillingIntervalChange, payment = null }: PlusRegistrationWizardProps) {
@@ -608,7 +611,8 @@ export function PlusRegistrationWizard({ planId, initialBillingInterval = "month
         setTimeout(() => focusAndReveal("wizard-step-heading"), 0);
         return;
       }
-      router.push(`/business/register/success?plan=${planId}`);
+      const trialQuery = result.trialStarted && result.trialEndsAt ? `&trial=started&ends=${encodeURIComponent(result.trialEndsAt)}` : "";
+      router.push(`/business/register/success?plan=${planId}${trialQuery}`);
       return;
     }
     if (result.status === "validation-error") {
@@ -686,7 +690,7 @@ export function PlusRegistrationWizard({ planId, initialBillingInterval = "month
                     focusAndReveal(errorKeyToElementId(key));
                   }}
                 >
-                  {labelForErrorKey(key)}
+                  {labelForErrorKey(key, paymentEnabled)}
                 </a>
               </li>
             ))}
@@ -1447,18 +1451,12 @@ export function PlusRegistrationWizard({ planId, initialBillingInterval = "month
         {step === 6 && payment && submittedId && (
           <>
             <h2 id="wizard-step-heading" tabIndex={-1} className={styles.stepTitle}>
-              אמצעי תשלום והפעלה
+              שמירת אמצעי תשלום
             </h2>
-            <p className={styles.stepIntro}>
-              פרטי העסק נשמרו וההרשמה ממתינה לאישור הצוות. כדי להשלים אותה, הזינו אמצעי תשלום. לא מתבצע חיוב עכשיו.
-            </p>
-            <PaymentMethodTrialForm
-              hostedFieldsKey={payment.hostedFieldsKey}
-              testMode={payment.testMode}
-              trialDays={TRIAL_DAYS}
-              planName={planId === "premium" ? "Premium" : "Plus"}
-              priceLabel={formatPriceWithInterval(getCurrentPrice(planId, values.billingInterval).amountIls, values.billingInterval)}
-              amountValue={getCurrentPrice(planId, values.billingInterval).amountIls.toFixed(2)}
+            <p className={styles.stepIntro}>{STEP6_INTRO}</p>
+            <SumitCardStep
+              companyId={payment.companyId}
+              apiPublicKey={payment.apiPublicKey}
               registrationId={submittedId}
               onCompleted={() => {
                 try {
@@ -1487,7 +1485,7 @@ export function PlusRegistrationWizard({ planId, initialBillingInterval = "month
             </Button>
           ) : (
             <Button variant="accent" type="button" disabled={submitting} onClick={handleSubmit}>
-              {submitting ? "בודקים…" : paymentEnabled ? "המשך לתשלום" : "שליחת העסק לבדיקה"}
+              {submitting ? "בודקים…" : paymentEnabled ? "המשך לתשלום" : "פרסום העסק והתחלת הניסיון"}
             </Button>
           )}
         </div>
@@ -1604,7 +1602,7 @@ function ReviewStep({ values, planId, errors, onEdit, onChangeConsent, paymentEn
       <div className={styles.reviewSection}>
         <p className={styles.reviewLabel}>מסלול {planId === "plus" ? "Plus" : "Premium"}</p>
         <fieldset className={styles.intervalFieldset}>
-          <legend className={styles.reviewLabel}>בחרו מסלול חיוב ({TRIAL_DAYS} ימי ניסיון חינם בשני המסלולים)</legend>
+          <legend className={styles.reviewLabel}>{paymentEnabled ? REVIEW_BILLING_LEGEND : `בחרו מסלול חיוב (${TRIAL_DAYS} ימי ניסיון חינם בשני המסלולים)`}</legend>
           {BILLING_INTERVALS.map((interval) => {
             const price = getCurrentPrice(planId, interval);
             return (
@@ -1626,16 +1624,16 @@ function ReviewStep({ values, planId, errors, onEdit, onChangeConsent, paymentEn
         </fieldset>
         <p className={styles.reviewLabel}>
           {paymentEnabled
-            ? "בשלב הבא תזינו אמצעי תשלום. לא מתבצע חיוב עכשיו. לאחר אישור העסק על ידי הצוות תתחיל תקופת ניסיון (30 ימים, או 90 ימים בהטבת פיילוט), ולאחריה יתבצע חיוב לפי המסלול שנבחר, בהתאם לתנאים."
-            : "הניסיון מתחיל רק לאחר אישור העסק והפעלה מפורשת. בשלב זה לא נדרש אמצעי תשלום ולא מתבצע חיוב."}
+            ? REVIEW_PAYMENT_NOTE
+            : "העסק עולה לאתר מיד והניסיון מתחיל ברגע השליחה. לא נדרש אמצעי תשלום ולא מתבצע חיוב."}
         </p>
       </div>
 
       {planId === "premium" && (
         <div className={styles.reviewSection}>
-          <p className={styles.reviewLabel}>לאחר אישור והפעלה תקבלו גישה אישית ומאובטחת</p>
+          <p className={styles.reviewLabel}>גישה אישית ומאובטחת לעריכה עצמאית</p>
           <p className={styles.reviewValue}>
-            לאחר אישור העסק והפעלת חבילת Premium, יישלח אליכם למייל קישור אישי ומאובטח לאזור האישי — שם תוכלו לעדכן
+            בסיום ההרשמה תוכלו להיכנס לאזור האישי — שם תוכלו לעדכן
             בעצמכם שם עסק, תיאור קצר ומלא, תמונות, שירותים, שעות פעילות, פרטי קשר, קישורים ומבצעים.
           </p>
         </div>
@@ -1650,7 +1648,7 @@ function ReviewStep({ values, planId, errors, onEdit, onChangeConsent, paymentEn
             aria-invalid={Boolean(errors.publicationConsent)}
             aria-describedby={errors.publicationConsent ? "publicationConsent-error" : undefined}
           />
-          אני מאשר/ת שהפרטים שמסרתי נכונים ושניתן לפרסם אותם בפורטל לאחר אישור.
+          אני מאשר/ת שהפרטים שמסרתי נכונים ושניתן לפרסם אותם בפורטל.
         </label>
         {errors.publicationConsent && (
           <p id="publicationConsent-error" className={styles.fieldErrorMessage} role="alert">
@@ -1696,11 +1694,11 @@ function ReviewStep({ values, planId, errors, onEdit, onChangeConsent, paymentEn
               aria-invalid={Boolean(errors.trialConsent)}
               aria-describedby={errors.trialConsent ? "trialConsent-error" : undefined}
             />
-            {paymentEnabled ? "אני מאשר/ת להפעיל את תקופת הניסיון לאחר אישור העסק (30 ימים, או 90 ימים בהטבת פיילוט)." : "אני מאשר/ת להפעיל את 30 ימי הניסיון לאחר אישור העסק."}
+            {paymentEnabled ? REVIEW_PAYMENT_CONSENT : `אני מאשר/ת להתחיל עכשיו ${TRIAL_DAYS} ימי ניסיון חינם, בלי כרטיס אשראי. בסוף הניסיון העסק ימשיך רק אם אצטרף למנוי, ואחרת יעבור למסלול החינמי.`}
           </label>
           {errors.trialConsent && (
             <p id="trialConsent-error" className={styles.fieldErrorMessage} role="alert">
-              {errors.trialConsent}
+              {paymentEnabled ? REVIEW_PAYMENT_CONSENT_ERROR : errors.trialConsent}
             </p>
           )}
         </div>

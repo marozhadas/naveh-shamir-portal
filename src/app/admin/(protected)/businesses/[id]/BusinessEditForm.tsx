@@ -226,15 +226,12 @@ export function BusinessEditForm({ registration }: BusinessEditFormProps) {
       </section>
 
       <section className={styles.section}>
-        <h2 className={styles.sectionTitle}>תגיות ניהוליות</h2>
-        <label className={styles.checkboxLabel}>
-          <input type="checkbox" name="featured" checked={values.featured} onChange={updateField("featured")} />
-          עסק מומלץ (מוצג בעדיפות)
-        </label>
-        <label className={styles.checkboxLabel}>
-          <input type="checkbox" name="verified" checked={values.verified} onChange={updateField("verified")} />
-          עסק מאומת (מוצגת תגית &quot;מאומת&quot;)
-        </label>
+        <h2 className={styles.sectionTitle}>קידום בעמוד הבית</h2>
+        {/* Since the 2026-12-02 business model there is no manual "featured" pick and no "verified" badge:
+            every PAYING Premium business is promoted automatically (getBusinessListingAccess → isPromoted). */}
+        <p>
+          אין צורך לסמן ידנית: כל עסק Premium משלם מופיע אוטומטית בעמוד הבית וראשון בעמוד העסקים. עסק בתקופת ניסיון לא מקודם.
+        </p>
       </section>
 
       <div className={styles.formActions}>

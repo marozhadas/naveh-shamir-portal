@@ -55,9 +55,15 @@ export function filterBusinesses(businesses: Business[], filters: BusinessFilter
 
 const HEBREW_COLLATOR = new Intl.Collator("he");
 
-/** 0 for premium (canOpenProfile), 1 for basic/unknown — lower sorts first. Never ranks a basic listing above a premium one (spec section 14). */
+/**
+ * Lower sorts first: 0 for a promoted business (a PAYING Premium — "first on the businesses page",
+ * owner decision 2026-12-02), 1 for any other business with a full profile (Plus, or Premium in its
+ * trial), 2 for basic/unknown. Never ranks a basic listing above a full one (spec section 14).
+ */
 function tierRank(business: Business, accessByBusinessId?: Record<string, BusinessListingAccess>): number {
-  return accessByBusinessId?.[business.id]?.canOpenProfile ? 0 : 1;
+  const access = accessByBusinessId?.[business.id];
+  if (access?.isPromoted) return 0;
+  return access?.canOpenProfile ? 1 : 2;
 }
 
 /**
@@ -78,14 +84,9 @@ export function sortBusinesses(businesses: Business[], sort: BusinessSort, acces
       );
     case "featured":
     default:
-      // Recommended order (spec section 11): premium+featured, then premium, then basic — tier is
-      // the primary key here, featured only breaks ties within the same tier.
-      return copy.sort((a, b) => {
-        const tierDiff = tierRank(a, accessByBusinessId) - tierRank(b, accessByBusinessId);
-        if (tierDiff !== 0) return tierDiff;
-        if (Boolean(a.featured) !== Boolean(b.featured)) return a.featured ? -1 : 1;
-        return HEBREW_COLLATOR.compare(a.name, b.name);
-      });
+      // Recommended order: paying Premium first, then the other full profiles, then basic. The old
+      // manual "featured" flag no longer takes part — promotion is automatic since 2026-12-02.
+      return copy.sort((a, b) => tierRank(a, accessByBusinessId) - tierRank(b, accessByBusinessId) || HEBREW_COLLATOR.compare(a.name, b.name));
   }
 }
 

@@ -43,6 +43,8 @@ export function AdminSidebar({ pendingBusinessesCount, openNotificationsCount, m
     { href: "/admin/reviews", label: "ביקורות", icon: <Star size={18} aria-hidden="true" /> },
     { href: "/admin/notifications", label: "התראות", icon: <Bell size={18} aria-hidden="true" />, badge: openNotificationsCount },
     { href: "/admin/revenue", label: "הכנסות וסליקה", icon: <Wallet size={18} aria-hidden="true" /> },
+    { href: "/admin/billing", label: "חיובים לטיפול", icon: <Wallet size={18} aria-hidden="true" /> },
+    { href: "/admin/trial-followups", label: "לפנות אליהם", icon: <Phone size={18} aria-hidden="true" /> },
     { href: "/admin/analytics", label: "אנליטיקה", icon: <BarChart3 size={18} aria-hidden="true" /> },
     { href: "/admin/settings/notifications", label: "הגדרות", icon: <Settings size={18} aria-hidden="true" /> },
   ];

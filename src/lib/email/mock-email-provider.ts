@@ -1,5 +1,5 @@
 import "server-only";
-import type { EmailProviderAdapter, SendAdminNotificationEmailParams, SendEmailResult } from "./email-provider";
+import type { EmailProviderAdapter, SendAdminNotificationEmailParams, SendEmailResult, SendTransactionalEmailParams } from "./email-provider";
 
 /**
  * Local/offline stand-in — never sends anything over the network. Used when Supabase isn't
@@ -14,5 +14,11 @@ export class MockEmailProvider implements EmailProviderAdapter {
       `[MockEmailProvider] מצב הדגמה — לא נשלח מייל אמיתי אל ${params.toEmail} עבור "${params.businessName}".`,
     );
     return { status: "skipped" };
+  }
+
+  async sendTransactionalEmail(params: SendTransactionalEmailParams): Promise<SendEmailResult> {
+    // The address and the text are deliberately not logged.
+    void params;
+    return { status: "skipped", error: "No email provider is connected (demo mode): nothing was sent." };
   }
 }

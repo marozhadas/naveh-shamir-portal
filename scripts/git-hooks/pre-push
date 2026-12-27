@@ -1,0 +1,23 @@
+#!/bin/sh
+# Local safety net: refuse any push whose DESTINATION is the main (or master) branch of ANY remote.
+#
+# Why: this clone's local "main" holds the whole SUMIT work (dozens of commits ahead of origin/main), and Vercel deploys origin/main to
+# PRODUCTION. A plain `git push` from main, or `git push origin main`, would publish all of it. The only push planned for this work is
+#   git push origin main:sumit-preview
+# (local main -> the remote sumit-preview branch), which this hook allows.
+#
+# It changes no history and no git configuration, remote or local; it only looks at what is about to be pushed. It lives in
+# .git/hooks/pre-push (local to this clone, not versioned); this file is the versioned copy: install with
+#   cp scripts/git-hooks/pre-push .git/hooks/pre-push
+# Bypassing it needs an explicit decision (git push --no-verify) - which this project's rules do not allow without the owner's approval.
+
+while read -r local_ref local_sha remote_ref remote_sha; do
+  case "$remote_ref" in
+    refs/heads/main | refs/heads/master)
+      echo "BLOCKED by scripts/git-hooks/pre-push: this push would update '$remote_ref' on '$1'." >&2
+      echo "main is deployed to PRODUCTION. Nothing was pushed. The planned push is: git push origin main:sumit-preview" >&2
+      exit 1
+      ;;
+  esac
+done
+exit 0

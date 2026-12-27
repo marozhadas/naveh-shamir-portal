@@ -18,7 +18,7 @@ export default function BusinessRegisterPage() {
         <div className={styles.container}>
           <h1 className={styles.title}>רישום עסק לפורטל</h1>
           <p className={styles.description}>
-            הפרטים יישלחו לבדיקה של צוות הפורטל — לאחר אישור, העסק שלכם יופיע בארכיון העסקים ויהיה גלוי לכל תושבי
+            ההרשמה חינמית, והעסק שלכם יופיע בארכיון העסקים מיד עם השליחה ויהיה גלוי לכל תושבי
             השכונה.
           </p>
           <RegisterBusinessForm />

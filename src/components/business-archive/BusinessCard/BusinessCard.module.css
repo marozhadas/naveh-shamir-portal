@@ -35,13 +35,6 @@
   object-fit: cover;
 }
 
-.verifiedBadgeOverlay {
-  position: absolute;
-  inset-block-start: 10px;
-  inset-inline-end: 10px;
-  box-shadow: var(--shadow-sm);
-}
-
 /* Never implies clickability: no pointer cursor, no hover affordance beyond what Card's own
    hoverable=false already removes. */
 .basicCard {

@@ -37,9 +37,9 @@ afterEach(() => {
 });
 
 describe("the domain interface", () => {
-  it("is a SUMIT provider exposing exactly the five operations - no recurring", () => {
+  it("is a SUMIT provider exposing exactly six operations (five plus a read-only list) - no recurring", () => {
     expect(provider.id).toBe("sumit");
-    expect(Object.keys(provider).filter((key) => typeof provider[key as keyof PaymentProvider] === "function").sort()).toEqual(["charge", "getPayment", "getPaymentMethod", "removePaymentMethod", "savePaymentMethod"]);
+    expect(Object.keys(provider).filter((key) => typeof provider[key as keyof PaymentProvider] === "function").sort()).toEqual(["charge", "getPayment", "getPaymentMethod", "listPayments", "removePaymentMethod", "savePaymentMethod"]);
   });
 
   it("reports the dry run from the configuration (ON by default)", () => {
@@ -228,5 +228,53 @@ describe("charge", () => {
 
   it("the ceiling still allows the highest plan price (490 ILS yearly)", () => {
     expect(MAX_CHARGE_AGOROT).toBeGreaterThanOrEqual(49_000);
+  });
+});
+
+describe("the document id of a charge (the id is kept, the link is not)", () => {
+  it("a captured charge carries the document id the client resolved from Data.DocumentID", async () => {
+    configure("false");
+    ok({ Payment: { ID: 900, CustomerID: 77, ValidPayment: true, Amount: 39, DocumentID: 0 }, DocumentID: 2503151205 });
+    expect(await provider.charge(charge)).toMatchObject({ status: "succeeded", documentId: "2503151205" });
+  });
+
+  it("no document is null, never 0", async () => {
+    configure("false");
+    ok({ Payment: { ID: 901, CustomerID: 77, ValidPayment: true, Amount: 39 } });
+    expect((await provider.charge(charge)).documentId).toBeNull();
+  });
+});
+
+describe("listPayments (read-only, for reconciliation)", () => {
+  const row = (id: number, customerId: number | null, amount = 39) => ({ ID: id, CustomerID: customerId, ValidPayment: true, Amount: amount, Date: "2026-11-24T10:31:00Z" });
+  const window = { customerId: "77", from: new Date("2026-11-24T09:00:00Z"), to: new Date("2026-11-24T12:00:00Z") };
+
+  it("returns only this customer's payments, as read-backs (never 'succeeded'), and says whether the list is complete", async () => {
+    ok({ Payments: [row(1, 77), row(2, 78), row(3, 77, 49)], HasNextPage: false });
+    const result = await provider.listPayments(window);
+    expect(result.complete).toBe(true);
+    expect(result.payments.map((p) => p.paymentId)).toEqual(["1", "3"]);
+    for (const payment of result.payments) expect(payment).toMatchObject({ mode: "unknown", status: "unconfirmed", requiresReconciliation: true });
+    expect(paths()).toEqual(["/billing/payments/list/"]);
+  });
+
+  it("reads further pages, at most five, and a list with more pages than that is INCOMPLETE", async () => {
+    for (let page = 0; page < 5; page += 1) ok({ Payments: [row(10 + page, 78)], HasNextPage: true });
+    const result = await provider.listPayments(window);
+    expect(result.complete).toBe(false);
+    expect(fetchMock).toHaveBeenCalledTimes(5);
+    expect(bodyOf(1).StartIndex).toBe(1);
+  });
+
+  it("a row without a customer, or an empty page that claims a next page, makes it incomplete", async () => {
+    ok({ Payments: [row(1, null), row(2, 77)], HasNextPage: false });
+    expect((await provider.listPayments(window)).complete).toBe(false);
+    ok({ Payments: [], HasNextPage: true });
+    expect((await provider.listPayments(window)).complete).toBe(false);
+  });
+
+  it("an unreadable list is an error, never an empty list", async () => {
+    ok({ Payments: "nope", HasNextPage: false });
+    await expect(provider.listPayments(window)).rejects.toMatchObject({ kind: "invalid-response" });
   });
 });

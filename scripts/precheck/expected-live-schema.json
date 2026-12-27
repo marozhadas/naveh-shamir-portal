@@ -1,0 +1,670 @@
+{
+  "tables": {
+    "billing_events": [
+      {
+        "type": "uuid",
+        "column": "business_registration_id",
+        "nullable": "YES"
+      },
+      {
+        "type": "text",
+        "column": "error",
+        "nullable": "YES"
+      },
+      {
+        "type": "text",
+        "column": "event_type",
+        "nullable": "NO"
+      },
+      {
+        "type": "uuid",
+        "column": "id",
+        "nullable": "NO"
+      },
+      {
+        "type": "timestamp with time zone",
+        "column": "processed_at",
+        "nullable": "YES"
+      },
+      {
+        "type": "text",
+        "column": "provider",
+        "nullable": "NO"
+      },
+      {
+        "type": "text",
+        "column": "provider_event_id",
+        "nullable": "NO"
+      },
+      {
+        "type": "text",
+        "column": "provider_subscription_id",
+        "nullable": "YES"
+      },
+      {
+        "type": "timestamp with time zone",
+        "column": "received_at",
+        "nullable": "NO"
+      },
+      {
+        "type": "text",
+        "column": "status",
+        "nullable": "NO"
+      },
+      {
+        "type": "uuid",
+        "column": "subscription_id",
+        "nullable": "YES"
+      },
+      {
+        "type": "jsonb",
+        "column": "summary",
+        "nullable": "NO"
+      }
+    ],
+    "business_events_log": [
+      {
+        "type": "uuid",
+        "column": "actor_id",
+        "nullable": "YES"
+      },
+      {
+        "type": "uuid",
+        "column": "business_registration_id",
+        "nullable": "YES"
+      },
+      {
+        "type": "timestamp with time zone",
+        "column": "created_at",
+        "nullable": "NO"
+      },
+      {
+        "type": "text",
+        "column": "event_type",
+        "nullable": "NO"
+      },
+      {
+        "type": "uuid",
+        "column": "id",
+        "nullable": "NO"
+      },
+      {
+        "type": "jsonb",
+        "column": "metadata",
+        "nullable": "NO"
+      }
+    ],
+    "billing_transactions": [
+      {
+        "type": "integer",
+        "column": "amount_agorot",
+        "nullable": "NO"
+      },
+      {
+        "type": "text",
+        "column": "billing_interval",
+        "nullable": "YES"
+      },
+      {
+        "type": "text",
+        "column": "business_name",
+        "nullable": "YES"
+      },
+      {
+        "type": "uuid",
+        "column": "business_registration_id",
+        "nullable": "YES"
+      },
+      {
+        "type": "timestamp with time zone",
+        "column": "created_at",
+        "nullable": "NO"
+      },
+      {
+        "type": "text",
+        "column": "currency",
+        "nullable": "NO"
+      },
+      {
+        "type": "text",
+        "column": "failure_reason",
+        "nullable": "YES"
+      },
+      {
+        "type": "uuid",
+        "column": "id",
+        "nullable": "NO"
+      },
+      {
+        "type": "text",
+        "column": "kind",
+        "nullable": "NO"
+      },
+      {
+        "type": "timestamp with time zone",
+        "column": "occurred_at",
+        "nullable": "NO"
+      },
+      {
+        "type": "text",
+        "column": "offer_code",
+        "nullable": "YES"
+      },
+      {
+        "type": "text",
+        "column": "plan_id",
+        "nullable": "YES"
+      },
+      {
+        "type": "text",
+        "column": "provider",
+        "nullable": "NO"
+      },
+      {
+        "type": "text",
+        "column": "provider_payment_id",
+        "nullable": "YES"
+      },
+      {
+        "type": "text",
+        "column": "provider_status",
+        "nullable": "YES"
+      },
+      {
+        "type": "text",
+        "column": "provider_transaction_id",
+        "nullable": "NO"
+      },
+      {
+        "type": "text",
+        "column": "status",
+        "nullable": "NO"
+      },
+      {
+        "type": "uuid",
+        "column": "subscription_id",
+        "nullable": "YES"
+      }
+    ],
+    "business_registrations": [
+      {
+        "type": "text",
+        "column": "active_plan_id",
+        "nullable": "NO"
+      },
+      {
+        "type": "boolean",
+        "column": "billing_test_enabled",
+        "nullable": "NO"
+      },
+      {
+        "type": "text",
+        "column": "business_name",
+        "nullable": "NO"
+      },
+      {
+        "type": "timestamp with time zone",
+        "column": "created_at",
+        "nullable": "NO"
+      },
+      {
+        "type": "uuid",
+        "column": "id",
+        "nullable": "NO"
+      },
+      {
+        "type": "uuid",
+        "column": "owner_id",
+        "nullable": "YES"
+      },
+      {
+        "type": "text",
+        "column": "plan_tier",
+        "nullable": "NO"
+      },
+      {
+        "type": "text",
+        "column": "slug",
+        "nullable": "NO"
+      },
+      {
+        "type": "text",
+        "column": "status",
+        "nullable": "NO"
+      }
+    ],
+    "business_subscriptions": [
+      {
+        "type": "text",
+        "column": "billing_interval",
+        "nullable": "YES"
+      },
+      {
+        "type": "uuid",
+        "column": "business_registration_id",
+        "nullable": "NO"
+      },
+      {
+        "type": "boolean",
+        "column": "cancel_at_period_end",
+        "nullable": "NO"
+      },
+      {
+        "type": "timestamp with time zone",
+        "column": "canceled_at",
+        "nullable": "YES"
+      },
+      {
+        "type": "timestamp with time zone",
+        "column": "created_at",
+        "nullable": "NO"
+      },
+      {
+        "type": "timestamp with time zone",
+        "column": "current_period_ends_at",
+        "nullable": "YES"
+      },
+      {
+        "type": "timestamp with time zone",
+        "column": "current_period_started_at",
+        "nullable": "YES"
+      },
+      {
+        "type": "timestamp with time zone",
+        "column": "grace_period_ends_at",
+        "nullable": "YES"
+      },
+      {
+        "type": "uuid",
+        "column": "id",
+        "nullable": "NO"
+      },
+      {
+        "type": "boolean",
+        "column": "is_launch_price",
+        "nullable": "YES"
+      },
+      {
+        "type": "timestamp with time zone",
+        "column": "last_payment_failed_at",
+        "nullable": "YES"
+      },
+      {
+        "type": "timestamp with time zone",
+        "column": "last_payment_succeeded_at",
+        "nullable": "YES"
+      },
+      {
+        "type": "timestamp with time zone",
+        "column": "next_billing_at",
+        "nullable": "YES"
+      },
+      {
+        "type": "text",
+        "column": "offer_code",
+        "nullable": "YES"
+      },
+      {
+        "type": "uuid",
+        "column": "owner_id",
+        "nullable": "NO"
+      },
+      {
+        "type": "timestamp with time zone",
+        "column": "payment_failed_at",
+        "nullable": "YES"
+      },
+      {
+        "type": "text",
+        "column": "payment_failure_reason",
+        "nullable": "YES"
+      },
+      {
+        "type": "text",
+        "column": "payment_provider",
+        "nullable": "YES"
+      },
+      {
+        "type": "text",
+        "column": "plan_id",
+        "nullable": "NO"
+      },
+      {
+        "type": "integer",
+        "column": "price_amount_ils",
+        "nullable": "YES"
+      },
+      {
+        "type": "text",
+        "column": "price_version",
+        "nullable": "YES"
+      },
+      {
+        "type": "text",
+        "column": "provider_last_transaction_id",
+        "nullable": "YES"
+      },
+      {
+        "type": "text",
+        "column": "provider_subscription_id",
+        "nullable": "YES"
+      },
+      {
+        "type": "text",
+        "column": "status",
+        "nullable": "NO"
+      },
+      {
+        "type": "integer",
+        "column": "trial_days",
+        "nullable": "YES"
+      },
+      {
+        "type": "timestamp with time zone",
+        "column": "trial_ends_at",
+        "nullable": "YES"
+      },
+      {
+        "type": "timestamp with time zone",
+        "column": "trial_started_at",
+        "nullable": "YES"
+      },
+      {
+        "type": "timestamp with time zone",
+        "column": "updated_at",
+        "nullable": "NO"
+      }
+    ],
+    "billing_payment_methods": [
+      {
+        "type": "uuid",
+        "column": "business_registration_id",
+        "nullable": "NO"
+      },
+      {
+        "type": "text",
+        "column": "card_mask",
+        "nullable": "YES"
+      },
+      {
+        "type": "timestamp with time zone",
+        "column": "created_at",
+        "nullable": "NO"
+      },
+      {
+        "type": "uuid",
+        "column": "id",
+        "nullable": "NO"
+      },
+      {
+        "type": "uuid",
+        "column": "owner_id",
+        "nullable": "NO"
+      },
+      {
+        "type": "text",
+        "column": "provider",
+        "nullable": "NO"
+      },
+      {
+        "type": "text",
+        "column": "provider_customer_id",
+        "nullable": "YES"
+      },
+      {
+        "type": "text",
+        "column": "provider_payment_method_id",
+        "nullable": "YES"
+      },
+      {
+        "type": "text",
+        "column": "provider_token",
+        "nullable": "YES"
+      },
+      {
+        "type": "timestamp with time zone",
+        "column": "updated_at",
+        "nullable": "NO"
+      }
+    ]
+  },
+  "constraints": {
+    "billing_events": [
+      {
+        "def": "PRIMARY KEY (id)",
+        "name": "billing_events_pkey"
+      },
+      {
+        "def": "CHECK ((provider = ANY (ARRAY['payme'::text, 'sumit'::text])))",
+        "name": "billing_events_provider_check"
+      },
+      {
+        "def": "UNIQUE (provider, provider_event_id)",
+        "name": "billing_events_provider_provider_event_id_key"
+      },
+      {
+        "def": "CHECK ((status = ANY (ARRAY['received'::text, 'processed'::text, 'failed'::text, 'ignored'::text])))",
+        "name": "billing_events_status_check"
+      }
+    ],
+    "business_events_log": [
+      {
+        "def": "FOREIGN KEY (business_registration_id) REFERENCES business_registrations(id) ON DELETE CASCADE",
+        "name": "business_events_log_business_registration_id_fkey"
+      },
+      {
+        "def": "CHECK ((event_type = ANY (ARRAY['ownership_claimed'::text, 'trial_started'::text, 'trial_expiring_soon'::text, 'trial_expired'::text, 'subscription_activated'::text, 'payment_method_added'::text, 'payment_failed'::text, 'payment_recovered'::text, 'grace_period_ended'::text, 'subscription_canceled'::text])))",
+        "name": "business_events_log_event_type_check"
+      },
+      {
+        "def": "PRIMARY KEY (id)",
+        "name": "business_events_log_pkey"
+      }
+    ],
+    "billing_transactions": [
+      {
+        "def": "CHECK ((amount_agorot >= 0))",
+        "name": "billing_transactions_amount_agorot_check"
+      },
+      {
+        "def": "CHECK (((billing_interval IS NULL) OR (billing_interval = ANY (ARRAY['monthly'::text, 'yearly'::text]))))",
+        "name": "billing_transactions_billing_interval_check"
+      },
+      {
+        "def": "CHECK ((kind = ANY (ARRAY['charge'::text, 'renewal'::text, 'failed'::text, 'refund'::text])))",
+        "name": "billing_transactions_kind_check"
+      },
+      {
+        "def": "PRIMARY KEY (id)",
+        "name": "billing_transactions_pkey"
+      },
+      {
+        "def": "CHECK ((provider = ANY (ARRAY['payme'::text, 'sumit'::text])))",
+        "name": "billing_transactions_provider_check"
+      },
+      {
+        "def": "UNIQUE (provider, provider_payment_id)",
+        "name": "billing_transactions_provider_payment_key"
+      },
+      {
+        "def": "UNIQUE (provider, provider_transaction_id)",
+        "name": "billing_transactions_provider_provider_transaction_id_key"
+      },
+      {
+        "def": "CHECK ((status = ANY (ARRAY['succeeded'::text, 'failed'::text, 'pending'::text, 'refunded'::text])))",
+        "name": "billing_transactions_status_check"
+      }
+    ],
+    "business_registrations": [
+      {
+        "def": "FOREIGN KEY (owner_id) REFERENCES auth.users(id)",
+        "name": "business_registrations_owner_id_fkey"
+      },
+      {
+        "def": "PRIMARY KEY (id)",
+        "name": "business_registrations_pkey"
+      },
+      {
+        "def": "UNIQUE (slug)",
+        "name": "business_registrations_slug_key"
+      },
+      {
+        "def": "CHECK ((status = ANY (ARRAY['pending'::text, 'approved'::text, 'rejected'::text])))",
+        "name": "business_registrations_status_check"
+      }
+    ],
+    "business_subscriptions": [
+      {
+        "def": "CHECK ((billing_interval = ANY (ARRAY['monthly'::text, 'yearly'::text])))",
+        "name": "business_subscriptions_billing_interval_check"
+      },
+      {
+        "def": "FOREIGN KEY (business_registration_id) REFERENCES business_registrations(id) ON DELETE CASCADE",
+        "name": "business_subscriptions_business_registration_id_fkey"
+      },
+      {
+        "def": "UNIQUE (business_registration_id)",
+        "name": "business_subscriptions_business_registration_id_key"
+      },
+      {
+        "def": "CHECK (((offer_code IS NULL) OR (offer_code = ANY (ARRAY['launch_standard'::text, 'pilot_2026'::text]))))",
+        "name": "business_subscriptions_offer_code_check"
+      },
+      {
+        "def": "FOREIGN KEY (owner_id) REFERENCES auth.users(id)",
+        "name": "business_subscriptions_owner_id_fkey"
+      },
+      {
+        "def": "CHECK (((payment_provider IS NULL) OR (payment_provider = ANY (ARRAY['payme'::text, 'sumit'::text]))))",
+        "name": "business_subscriptions_payment_provider_check"
+      },
+      {
+        "def": "PRIMARY KEY (id)",
+        "name": "business_subscriptions_pkey"
+      },
+      {
+        "def": "CHECK (((price_amount_ils IS NULL) OR (price_amount_ils >= 0)))",
+        "name": "business_subscriptions_price_amount_ils_check"
+      },
+      {
+        "def": "CHECK ((status = ANY (ARRAY['trialing'::text, 'active'::text, 'past-due'::text, 'grace-period'::text, 'canceled'::text, 'expired'::text, 'paused'::text])))",
+        "name": "business_subscriptions_status_check"
+      },
+      {
+        "def": "CHECK (((trial_days IS NULL) OR (trial_days > 0)))",
+        "name": "business_subscriptions_trial_days_check"
+      }
+    ],
+    "billing_payment_methods": [
+      {
+        "def": "FOREIGN KEY (business_registration_id) REFERENCES business_registrations(id) ON DELETE CASCADE",
+        "name": "billing_payment_methods_business_registration_id_fkey"
+      },
+      {
+        "def": "UNIQUE (business_registration_id)",
+        "name": "billing_payment_methods_business_registration_id_key"
+      },
+      {
+        "def": "PRIMARY KEY (id)",
+        "name": "billing_payment_methods_pkey"
+      },
+      {
+        "def": "CHECK ((provider = ANY (ARRAY['payme'::text, 'sumit'::text])))",
+        "name": "billing_payment_methods_provider_check"
+      }
+    ]
+  },
+  "indexes": {
+    "billing_events": [
+      {
+        "def": "CREATE UNIQUE INDEX billing_events_pkey ON public.billing_events USING btree (id)",
+        "name": "billing_events_pkey"
+      },
+      {
+        "def": "CREATE UNIQUE INDEX billing_events_provider_provider_event_id_key ON public.billing_events USING btree (provider, provider_event_id)",
+        "name": "billing_events_provider_provider_event_id_key"
+      }
+    ],
+    "business_events_log": [
+      {
+        "def": "CREATE UNIQUE INDEX business_events_log_pkey ON public.business_events_log USING btree (id)",
+        "name": "business_events_log_pkey"
+      }
+    ],
+    "billing_transactions": [
+      {
+        "def": "CREATE UNIQUE INDEX billing_transactions_pkey ON public.billing_transactions USING btree (id)",
+        "name": "billing_transactions_pkey"
+      },
+      {
+        "def": "CREATE UNIQUE INDEX billing_transactions_provider_payment_key ON public.billing_transactions USING btree (provider, provider_payment_id)",
+        "name": "billing_transactions_provider_payment_key"
+      },
+      {
+        "def": "CREATE UNIQUE INDEX billing_transactions_provider_provider_transaction_id_key ON public.billing_transactions USING btree (provider, provider_transaction_id)",
+        "name": "billing_transactions_provider_provider_transaction_id_key"
+      }
+    ],
+    "business_registrations": [
+      {
+        "def": "CREATE UNIQUE INDEX business_registrations_pkey ON public.business_registrations USING btree (id)",
+        "name": "business_registrations_pkey"
+      },
+      {
+        "def": "CREATE UNIQUE INDEX business_registrations_slug_key ON public.business_registrations USING btree (slug)",
+        "name": "business_registrations_slug_key"
+      }
+    ],
+    "business_subscriptions": [
+      {
+        "def": "CREATE UNIQUE INDEX business_subscriptions_business_registration_id_key ON public.business_subscriptions USING btree (business_registration_id)",
+        "name": "business_subscriptions_business_registration_id_key"
+      },
+      {
+        "def": "CREATE UNIQUE INDEX business_subscriptions_pkey ON public.business_subscriptions USING btree (id)",
+        "name": "business_subscriptions_pkey"
+      },
+      {
+        "def": "CREATE UNIQUE INDEX business_subscriptions_provider_subscription_uidx ON public.business_subscriptions USING btree (payment_provider, provider_subscription_id) WHERE (provider_subscription_id IS NOT NULL)",
+        "name": "business_subscriptions_provider_subscription_uidx"
+      },
+      {
+        "def": "CREATE INDEX business_subscriptions_status_idx ON public.business_subscriptions USING btree (status)",
+        "name": "business_subscriptions_status_idx"
+      }
+    ],
+    "billing_payment_methods": [
+      {
+        "def": "CREATE UNIQUE INDEX billing_payment_methods_business_registration_id_key ON public.billing_payment_methods USING btree (business_registration_id)",
+        "name": "billing_payment_methods_business_registration_id_key"
+      },
+      {
+        "def": "CREATE UNIQUE INDEX billing_payment_methods_pkey ON public.billing_payment_methods USING btree (id)",
+        "name": "billing_payment_methods_pkey"
+      }
+    ]
+  },
+  "triggers": {
+    "business_subscriptions": [
+      "business_subscriptions_set_updated_at"
+    ]
+  },
+  "rowLevelSecurity": {
+    "billing_events": true,
+    "business_events_log": true,
+    "billing_transactions": true,
+    "business_registrations": true,
+    "business_subscriptions": true,
+    "billing_payment_methods": true
+  },
+  "functions": {
+    "expire_due_trials": {
+      "config": "{search_path=public}",
+      "bodyMd5": "b50a54bb9c1aaa2adb852641ad5af745",
+      "securityDefiner": true
+    }
+  },
+  "requiredFunctions": [
+    "set_updated_at"
+  ]
+}

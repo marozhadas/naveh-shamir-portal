@@ -11,9 +11,10 @@ import { ApproveRejectPanel } from "./ApproveRejectPanel";
 import { DeleteBusinessButton } from "./DeleteBusinessButton";
 import { BusinessPlanControl } from "./BusinessPlanControl";
 import { BusinessOfferControl } from "./BusinessOfferControl";
-import { BusinessBillingTestControl } from "./BusinessBillingTestControl";
-import { getPayMeConfig } from "@/lib/payme/config";
+import { BillingTestSection } from "./BillingTestSection";
 import { getSavedPaymentMethodInfo } from "@/repositories/supabase-subscription-service";
+import { describeSavedPaymentMethod, REJECT_APPROVED_BUSINESS_EXPLANATION } from "@/lib/admin/describe-saved-payment-method";
+import { getAdminTrialStatusLabel } from "@/lib/admin/admin-trial-status";
 import { getOffer } from "@/data/subscription-offers";
 import { BusinessSlugControl } from "./BusinessSlugControl";
 import { BusinessManagementLinkControl } from "./BusinessManagementLinkControl";
@@ -23,7 +24,6 @@ import { checkBusinessManagementEligibility, BUSINESS_MANAGEMENT_INELIGIBILITY_M
 import styles from "./detail.module.css";
 
 const PLAN_TIER_LABEL: Record<string, string> = { free: "חינמי", plus: "Plus", premium: "Premium" };
-const TRIAL_STATUS_LABEL: Record<string, string> = { "not-started": "טרם הופעל", active: "פעיל", ended: "הסתיים" };
 
 export const dynamic = "force-dynamic";
 
@@ -101,7 +101,7 @@ export default async function AdminBusinessDetailPage({ params }: BusinessDetail
             <>
               <div>
                 <dt>סטטוס חודש ניסיון</dt>
-                <dd>{TRIAL_STATUS_LABEL[registration.trial_status] ?? registration.trial_status}</dd>
+                <dd>{getAdminTrialStatusLabel(registration.trial_status, subscriptionRow)}</dd>
               </div>
               <div>
                 <dt>תמונות</dt>
@@ -133,11 +133,7 @@ export default async function AdminBusinessDetailPage({ params }: BusinessDetail
           <h2 id="payment-method-heading" className={styles.sectionTitle}>
             אמצעי תשלום
           </h2>
-          <p className={styles.description}>
-            {savedMethod.hasPaymentMethod
-              ? `נשמר אמצעי תשלום (${savedMethod.cardMask ?? "כרטיס"}). לא בוצע חיוב. הוא ישמש ליצירת המנוי ברגע שתאשרו את העסק.`
-              : "לא נשמר אמצעי תשלום לעסק הזה."}
-          </p>
+          <p className={styles.description}>{describeSavedPaymentMethod(savedMethod, registration.status, registration.offer_code)}</p>
         </section>
       )}
 
@@ -160,12 +156,7 @@ export default async function AdminBusinessDetailPage({ params }: BusinessDetail
       )}
 
       {registration.plan_tier !== "free" && (
-        <BusinessBillingTestControl
-          businessId={registration.id}
-          enabled={registration.billing_test_enabled === true}
-          payMeEnv={getPayMeConfig()?.env ?? null}
-          hasPayMeSubscription={subscriptionRow?.payment_provider === "payme"}
-        />
+        <BillingTestSection businessId={registration.id} enabled={registration.billing_test_enabled === true} hasPayMeSubscription={subscriptionRow?.payment_provider === "payme"} />
       )}
 
       <BusinessSlugControl
@@ -292,8 +283,8 @@ export default async function AdminBusinessDetailPage({ params }: BusinessDetail
               <dd>{subscriptionSummary.access.canOpenProfile ? "פעיל" : "לא פעיל — מוצג בארכיון ככרטיס בסיסי בלבד"}</dd>
             </div>
             <div>
-              <dt>תגית &quot;עסק מאומת&quot;</dt>
-              <dd>{subscriptionSummary.access.canShowVerifiedBadge ? "מוצגת" : "אינה מוצגת"}</dd>
+              <dt>קידום Premium (עמוד הבית וראשון בעמוד העסקים)</dt>
+              <dd>{subscriptionSummary.access.isPromoted ? "פעיל" : "לא פעיל — רק עסק Premium משלם מקודם, לא בתקופת ניסיון"}</dd>
             </div>
           </dl>
           {subscriptionSummary.access.canOpenProfile ? (
@@ -328,13 +319,23 @@ export default async function AdminBusinessDetailPage({ params }: BusinessDetail
         </section>
       )}
 
+      {registration.status === "approved" && (
+        <section className={styles.section} aria-labelledby="hide-business-heading">
+          <h2 id="hide-business-heading" className={styles.sectionTitle}>
+            הסתרת העסק
+          </h2>
+          <p className={styles.description}>{REJECT_APPROVED_BUSINESS_EXPLANATION}</p>
+          <ApproveRejectPanel registrationId={registration.id} businessName={registration.business_name} activation={null} mode="approved" />
+        </section>
+      )}
+
       {registration.status === "pending" && (
         <ApproveRejectPanel
           registrationId={registration.id}
           businessName={registration.business_name}
           activation={
             registration.plan_tier !== "free" && savedMethod
-              ? { hasPaymentMethod: savedMethod.hasPaymentMethod, cardMask: savedMethod.cardMask, offerLabel: getOffer(registration.offer_code).groupLabel, trialDays: getOffer(registration.offer_code).trialDays }
+              ? { hasPaymentMethod: savedMethod.hasPaymentMethod, cardMask: savedMethod.cardMask, provider: savedMethod.provider, offerLabel: getOffer(registration.offer_code).groupLabel, trialDays: getOffer(registration.offer_code).trialDays }
               : null
           }
         />

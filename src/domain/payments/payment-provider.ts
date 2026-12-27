@@ -114,9 +114,20 @@ export type PaymentResult = {
   occurredAt: string | null;
   /** The provider's own short status text (Status / StatusDescription), when it gave one. Display / logging only - never a basis for a decision. */
   providerStatusText: string | null;
-  /** https link to the invoice/receipt, when the provider issued one. */
+  /** https link to the invoice/receipt, when the provider issued one. It is a bearer link: never stored. */
   documentUrl: string | null;
+  /** The provider's id of the document it issued for this payment, when it reported one (the id is stored, the link is not). */
+  documentId: string | null;
   cardMask: string | null;
+};
+
+export type ListPaymentsInput = { customerId: ProviderCustomerId; from: Date; to: Date };
+
+export type ListedPayments = {
+  /** The customer's payments in the window, as read-backs (mode "unknown": never "succeeded"). */
+  payments: PaymentResult[];
+  /** False when the list may be incomplete (more pages than were read, or a row that could not be attributed): then ABSENCE in it proves nothing. */
+  complete: boolean;
 };
 
 export interface PaymentProvider {
@@ -133,4 +144,9 @@ export interface PaymentProvider {
    * readable payment - including "no such payment", which the provider does not document, so absence is never inferred.
    */
   getPayment(paymentId: string): Promise<PaymentResult>;
+  /**
+   * READ-ONLY, for reconciliation: a customer's payments in a time window. Even a complete list that does not contain a payment is NOT
+   * proof that nothing was charged (the provider documents neither its completeness nor its date semantics).
+   */
+  listPayments(input: ListPaymentsInput): Promise<ListedPayments>;
 }

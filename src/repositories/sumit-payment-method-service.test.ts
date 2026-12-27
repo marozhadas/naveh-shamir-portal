@@ -16,6 +16,8 @@ const db = {
   registration: null as Record<string, unknown> | null,
   existingSubscription: null as Record<string, unknown> | null,
   upsertError: null as null | { message: string },
+  existingCard: null as Record<string, unknown> | null,
+  cardReadError: null as null | { message: string },
 };
 
 function from(table: string) {
@@ -35,6 +37,7 @@ function from(table: string) {
         return { data: row, error: null };
       }
       if (table === "business_subscriptions") return { data: db.existingSubscription, error: null };
+      if (table === "billing_payment_methods") return { data: db.existingCard, error: db.cardReadError };
       return { data: null, error: null };
     },
     insert(payload: unknown) {
@@ -58,7 +61,7 @@ function from(table: string) {
 }
 vi.mock("@/lib/supabase/admin-client", () => ({ isSupabaseAdminConfigured: () => true, createAdminSupabaseClient: () => ({ from }) }));
 
-import { saveSumitPaymentMethodForRegistration } from "./sumit-payment-method-service";
+import { getCardSavedStatusForRegistration, saveSumitPaymentMethodForRegistration } from "./sumit-payment-method-service";
 
 const ENV_KEYS = ["PAYMENTS_PROVIDER", "SUMIT_COMPANY_ID", "SUMIT_API_KEY", "SUMIT_API_PUBLIC_KEY", "SUMIT_ENVIRONMENT", "SUMIT_TEST_COMPANY_ID", "SUMIT_ALLOW_PRODUCTION", "SUMIT_DRY_RUN", "SUMIT_TEST_EMAILS"] as const;
 function configureSumit(overrides: Partial<Record<(typeof ENV_KEYS)[number], string>> = {}) {
@@ -101,6 +104,8 @@ beforeEach(() => {
   db.registration = { ...REGISTRATION };
   db.existingSubscription = null;
   db.upsertError = null;
+  db.existingCard = null;
+  db.cardReadError = null;
   configureSumit();
 });
 afterEach(() => {
@@ -186,14 +191,33 @@ describe("who may use it, and what must be true first", () => {
     expect(provider.savePaymentMethod).not.toHaveBeenCalled();
   });
 
-  it("dry run (the default): only the listed test emails; with SUMIT_DRY_RUN=false everyone", async () => {
+  it("the experiment: ONLY the listed test emails, ALWAYS - also with SUMIT_DRY_RUN=false", async () => {
     const provider = makeProvider();
     expect(await saveSumitPaymentMethodForRegistration(input({ registrantEmail: "stranger@example.com" }), { provider })).toEqual({ success: false, reason: "sumit-not-configured" });
     expect(await saveSumitPaymentMethodForRegistration(input({ registrantEmail: null }), { provider })).toEqual({ success: false, reason: "sumit-not-configured" });
     expect(provider.savePaymentMethod).not.toHaveBeenCalled();
     expect(await saveSumitPaymentMethodForRegistration(input({ registrantEmail: "NOA@example.com" }), { provider })).toEqual({ success: true });
     configureSumit({ SUMIT_DRY_RUN: "false" });
-    expect(await saveSumitPaymentMethodForRegistration(input({ registrantEmail: "stranger@example.com" }), { provider })).toEqual({ success: true });
+    provider.savePaymentMethod.mockClear();
+    expect(await saveSumitPaymentMethodForRegistration(input({ registrantEmail: "stranger@example.com" }), { provider })).toEqual({ success: false, reason: "sumit-not-configured" });
+    expect(provider.savePaymentMethod).not.toHaveBeenCalled();
+    expect(await saveSumitPaymentMethodForRegistration(input({ registrantEmail: EMAIL }), { provider })).toEqual({ success: true });
+  });
+
+  it("an empty SUMIT_TEST_EMAILS list lets nobody in (also with SUMIT_DRY_RUN=false)", async () => {
+    const provider = makeProvider();
+    for (const dryRun of [undefined, "false"]) {
+      configureSumit({ SUMIT_TEST_EMAILS: "", ...(dryRun ? { SUMIT_DRY_RUN: dryRun } : {}) });
+      expect(await saveSumitPaymentMethodForRegistration(input(), { provider }), String(dryRun)).toEqual({ success: false, reason: "sumit-not-configured" });
+    }
+    expect(provider.savePaymentMethod).not.toHaveBeenCalled();
+  });
+
+  it("an injected admin client is used instead of the real one (so a test or the lab can never reach the real database)", async () => {
+    const calls: string[] = [];
+    const fake = { from: (table: string) => { calls.push(table); return from(table); } } as never;
+    expect(await saveSumitPaymentMethodForRegistration(input(), { provider: makeProvider(), admin: fake })).toEqual({ success: true });
+    expect(calls).toEqual(["business_registrations", "business_subscriptions", "billing_payment_methods", "business_events_log"]);
   });
 
   it("never falls back to another provider: without PAYMENTS_PROVIDER=sumit (or with a bad value) and no injected provider, it stays off", async () => {
@@ -254,6 +278,41 @@ describe("failures", () => {
     expect(await saveSumitPaymentMethodForRegistration(input(), { provider })).toEqual({ success: false, reason: "unknown-error" });
     expect(provider.removePaymentMethod).toHaveBeenCalledWith("77");
     expect(ops("business_events_log", "insert")).toEqual([]);
+  });
+});
+
+describe("is a card already saved for this registration (read only)", () => {
+  const ask = (overrides: Partial<{ registrationId: string; ownerId: string }> = {}) => getCardSavedStatusForRegistration({ registrationId: REGISTRATION_ID, ownerId: OWNER, ...overrides });
+
+  it("saved: a row exists for the owner's registration - and only the status comes back (no id, mask, token)", async () => {
+    db.existingCard = { id: "row-1", provider_customer_id: "77", card_mask: "458045******4580", provider_token: null };
+    const result = await ask();
+    expect(result).toEqual({ status: "saved" });
+    expect(JSON.stringify(result)).not.toMatch(/77|4580|row-1/);
+  });
+
+  it("not saved: no row", async () => {
+    expect(await ask()).toEqual({ status: "not-saved" });
+  });
+
+  it("a read error or a malformed id is 'error' - never 'saved'", async () => {
+    db.cardReadError = { message: "db down" };
+    expect(await ask()).toEqual({ status: "error" });
+    db.cardReadError = null;
+    expect(await ask({ registrationId: "not-a-uuid" })).toEqual({ status: "error" });
+    expect(await ask({ ownerId: "" })).toEqual({ status: "error" });
+  });
+
+  it("reads only: no write of any kind", async () => {
+    await ask();
+    expect(log.filter((entry) => entry.op !== "select")).toEqual([]);
+  });
+
+  it("uses an injected database client when given one", async () => {
+    const calls: string[] = [];
+    const fake = { from: (table: string) => { calls.push(table); return from(table); } } as never;
+    await getCardSavedStatusForRegistration({ registrationId: REGISTRATION_ID, ownerId: OWNER }, { admin: fake });
+    expect(calls).toEqual(["billing_payment_methods"]);
   });
 });
 

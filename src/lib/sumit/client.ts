@@ -274,8 +274,17 @@ export async function chargeSumitCustomer(input: SumitChargeRequest): Promise<{ 
   if (payment.customerId !== null && payment.customerId !== String(customerId)) throw new PaymentProviderError("invalid-response", "SUMIT returned a payment of another customer");
   const amountAgrees = input.vatIncluded ? payment.amountAgorot === input.amountAgorot : payment.amountAgorot >= input.amountAgorot;
   if (!amountAgrees) throw new PaymentProviderError("invalid-response", "SUMIT returned a payment whose amount disagrees with the request");
+  // Observed in the test organization (docs/sumit-verification.md D7): in the CHARGE reply the document id arrives in Data.DocumentID
+  // while Payment.DocumentID is 0; on a later read it is in Payment.DocumentID. A valid id is a positive integer (0 / null / garbage = none).
+  const dataDocumentId = idText(data.DocumentID);
+  if (payment.documentId !== null && dataDocumentId !== null && payment.documentId !== dataDocumentId) {
+    // Two different documents for one payment: never pick one. The reply contradicts itself, so it is not trusted (the money may have
+    // moved: the caller reconciles by payment id, there is no retry).
+    throw new PaymentProviderError("invalid-response", `SUMIT named two different documents for payment ${payment.id}`);
+  }
+  const resolvedPayment: SumitPayment = { ...payment, documentId: payment.documentId ?? dataDocumentId };
   const rawUrl = typeof data.DocumentDownloadURL === "string" ? data.DocumentDownloadURL : null;
-  return { payment, documentUrl: rawUrl && /^https:\/\//i.test(rawUrl) ? rawUrl : null, authoriseOnly: config.dryRun, amountProven: input.vatIncluded };
+  return { payment: resolvedPayment, documentUrl: rawUrl && /^https:\/\//i.test(rawUrl) ? rawUrl : null, authoriseOnly: config.dryRun, amountProven: input.vatIncluded };
 }
 
 /** A payment by id. A Success reply WITHOUT a readable payment is an error - SUMIT does not document "not found" as an empty Success, so absence is never inferred. */
@@ -320,4 +329,23 @@ export async function getSumitCompanyName(): Promise<{ name: string | null }> {
   if (!company || typeof company !== "object") throw new PaymentProviderError("invalid-response", "SUMIT did not return the organization details");
   const name = (company as Json).Name;
   return { name: typeof name === "string" && name.trim() ? name.trim().slice(0, 200) : null };
+}
+
+/** The organization fields SUMIT needs to issue documents (the BusinessError said "Corporate Number / Phone Number"), plus neighbours for diagnosing a mapping gap. */
+export const SUMIT_COMPANY_PRESENCE_FIELDS = ["CorporateNumber", "Phone", "Fax", "English_Phone", "EmailAddress", "DocumentsEmailAddress"] as const;
+
+/**
+ * READ-ONLY: which of the organization fields are filled (true) or empty / missing (false). Returns BOOLEANS ONLY - never a value -
+ * so the lab can say "full / missing" without handling the organization's contact or tax details. Used by the local test lab only.
+ */
+export async function getSumitCompanyDetailsPresence(): Promise<Record<(typeof SUMIT_COMPANY_PRESENCE_FIELDS)[number], boolean>> {
+  const config = requireConfig();
+  const data = await post(config, "/website/companies/getdetails/", {});
+  const company = data.Company;
+  if (!company || typeof company !== "object") throw new PaymentProviderError("invalid-response", "SUMIT did not return the organization details");
+  const present = (key: string) => {
+    const value = (company as Json)[key];
+    return typeof value === "string" && value.trim().length > 0;
+  };
+  return Object.fromEntries(SUMIT_COMPANY_PRESENCE_FIELDS.map((key) => [key, present(key)])) as Record<(typeof SUMIT_COMPANY_PRESENCE_FIELDS)[number], boolean>;
 }

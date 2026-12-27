@@ -42,3 +42,9 @@ next-env.d.ts
 
 # local SUMIT test lab recordings (redacted, local only)
 scripts/sumit-lab/output/
+
+# local billing database test reports and failure diagnostics (local only)
+scripts/billing-db-test/output/
+
+# manual live-database backups and manifests (contain personal data): never committed
+/backups/

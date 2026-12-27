@@ -1,0 +1,397 @@
+{
+  "files": [
+    "20261026000000_billing_automation_foundation.sql",
+    "20261027000000_billing_runner_foundation.sql",
+    "20261028000000_billing_customer_flows.sql"
+  ],
+  "newTables": [
+    {
+      "table": "billing_settings",
+      "file": "20261026000000_billing_automation_foundation.sql"
+    },
+    {
+      "table": "billing_charge_attempts",
+      "file": "20261026000000_billing_automation_foundation.sql"
+    },
+    {
+      "table": "billing_customer_confirmations",
+      "file": "20261028000000_billing_customer_flows.sql"
+    },
+    {
+      "table": "billing_notices",
+      "file": "20261028000000_billing_customer_flows.sql"
+    }
+  ],
+  "addedColumns": [
+    {
+      "table": "business_subscriptions",
+      "column": "launch_price_ends_at",
+      "file": "20261026000000_billing_automation_foundation.sql",
+      "liveTable": true
+    },
+    {
+      "table": "billing_transactions",
+      "column": "attempt_id",
+      "file": "20261026000000_billing_automation_foundation.sql",
+      "liveTable": true
+    },
+    {
+      "table": "billing_transactions",
+      "column": "provider_document_id",
+      "file": "20261026000000_billing_automation_foundation.sql",
+      "liveTable": true
+    },
+    {
+      "table": "billing_transactions",
+      "column": "provider_document_number",
+      "file": "20261026000000_billing_automation_foundation.sql",
+      "liveTable": true
+    },
+    {
+      "table": "billing_settings",
+      "column": "first_charge_window_days",
+      "file": "20261027000000_billing_runner_foundation.sql",
+      "liveTable": false
+    },
+    {
+      "table": "billing_settings",
+      "column": "uncertain_hold_days",
+      "file": "20261027000000_billing_runner_foundation.sql",
+      "liveTable": false
+    },
+    {
+      "table": "billing_settings",
+      "column": "uncertain_escalation_hours",
+      "file": "20261027000000_billing_runner_foundation.sql",
+      "liveTable": false
+    },
+    {
+      "table": "billing_charge_attempts",
+      "column": "request_sent_at",
+      "file": "20261027000000_billing_runner_foundation.sql",
+      "liveTable": false
+    },
+    {
+      "table": "billing_charge_attempts",
+      "column": "provider_customer_id",
+      "file": "20261027000000_billing_runner_foundation.sql",
+      "liveTable": false
+    },
+    {
+      "table": "billing_charge_attempts",
+      "column": "correlation_ref",
+      "file": "20261027000000_billing_runner_foundation.sql",
+      "liveTable": false
+    },
+    {
+      "table": "billing_charge_attempts",
+      "column": "answered_at",
+      "file": "20261027000000_billing_runner_foundation.sql",
+      "liveTable": false
+    },
+    {
+      "table": "billing_charge_attempts",
+      "column": "provider_valid",
+      "file": "20261027000000_billing_runner_foundation.sql",
+      "liveTable": false
+    },
+    {
+      "table": "billing_charge_attempts",
+      "column": "provider_amount_agorot",
+      "file": "20261027000000_billing_runner_foundation.sql",
+      "liveTable": false
+    },
+    {
+      "table": "billing_charge_attempts",
+      "column": "escalated_at",
+      "file": "20261027000000_billing_runner_foundation.sql",
+      "liveTable": false
+    },
+    {
+      "table": "billing_charge_attempts",
+      "column": "reconciled_at",
+      "file": "20261027000000_billing_runner_foundation.sql",
+      "liveTable": false
+    },
+    {
+      "table": "billing_charge_attempts",
+      "column": "reconciliation_result",
+      "file": "20261027000000_billing_runner_foundation.sql",
+      "liveTable": false
+    },
+    {
+      "table": "billing_charge_attempts",
+      "column": "reconciliation_payment_id",
+      "file": "20261027000000_billing_runner_foundation.sql",
+      "liveTable": false
+    },
+    {
+      "table": "billing_charge_attempts",
+      "column": "reconciliation_note",
+      "file": "20261027000000_billing_runner_foundation.sql",
+      "liveTable": false
+    },
+    {
+      "table": "billing_charge_attempts",
+      "column": "resolution_evidence",
+      "file": "20261027000000_billing_runner_foundation.sql",
+      "liveTable": false
+    },
+    {
+      "table": "billing_payment_methods",
+      "column": "card_updated_at",
+      "file": "20261028000000_billing_customer_flows.sql",
+      "liveTable": true
+    }
+  ],
+  "functions": [
+    {
+      "name": "abandon_charge_attempt",
+      "file": "20261026000000_billing_automation_foundation.sql",
+      "kind": "new",
+      "orReplace": false
+    },
+    {
+      "name": "apply_charge_outcome",
+      "file": "20261027000000_billing_runner_foundation.sql",
+      "kind": "new",
+      "orReplace": false,
+      "replacedIn": "20261028000000_billing_customer_flows.sql"
+    },
+    {
+      "name": "apply_charge_outcome",
+      "file": "20261028000000_billing_customer_flows.sql",
+      "kind": "replaces the version of an earlier migration of this package",
+      "orReplace": true
+    },
+    {
+      "name": "billing_transactions_no_dry_run",
+      "file": "20261027000000_billing_runner_foundation.sql",
+      "kind": "new",
+      "orReplace": false
+    },
+    {
+      "name": "business_subscriptions_launch_end",
+      "file": "20261026000000_billing_automation_foundation.sql",
+      "kind": "new",
+      "orReplace": false
+    },
+    {
+      "name": "cancel_sumit_subscription",
+      "file": "20261028000000_billing_customer_flows.sql",
+      "kind": "new",
+      "orReplace": false
+    },
+    {
+      "name": "claim_charge_attempt",
+      "file": "20261026000000_billing_automation_foundation.sql",
+      "kind": "new",
+      "orReplace": false,
+      "replacedIn": "20261028000000_billing_customer_flows.sql"
+    },
+    {
+      "name": "claim_charge_attempt",
+      "file": "20261028000000_billing_customer_flows.sql",
+      "kind": "replaces the version of an earlier migration of this package",
+      "orReplace": true
+    },
+    {
+      "name": "claim_pending_notices",
+      "file": "20261028000000_billing_customer_flows.sql",
+      "kind": "new",
+      "orReplace": false
+    },
+    {
+      "name": "enqueue_due_notices",
+      "file": "20261028000000_billing_customer_flows.sql",
+      "kind": "new",
+      "orReplace": false
+    },
+    {
+      "name": "escalate_uncertain_attempts",
+      "file": "20261027000000_billing_runner_foundation.sql",
+      "kind": "new",
+      "orReplace": false
+    },
+    {
+      "name": "expire_due_trials",
+      "file": "20261026000000_billing_automation_foundation.sql",
+      "kind": "REPLACES A LIVE FUNCTION",
+      "orReplace": true,
+      "replacedIn": "20261027000000_billing_runner_foundation.sql"
+    },
+    {
+      "name": "expire_due_trials",
+      "file": "20261027000000_billing_runner_foundation.sql",
+      "kind": "REPLACES A LIVE FUNCTION",
+      "orReplace": true
+    },
+    {
+      "name": "finish_charge_attempt",
+      "file": "20261026000000_billing_automation_foundation.sql",
+      "kind": "new",
+      "orReplace": false
+    },
+    {
+      "name": "finish_notice",
+      "file": "20261028000000_billing_customer_flows.sql",
+      "kind": "new",
+      "orReplace": false
+    },
+    {
+      "name": "get_charge_attempt",
+      "file": "20261027000000_billing_runner_foundation.sql",
+      "kind": "new",
+      "orReplace": false
+    },
+    {
+      "name": "get_resume_context",
+      "file": "20261028000000_billing_customer_flows.sql",
+      "kind": "new",
+      "orReplace": false
+    },
+    {
+      "name": "list_charge_candidates",
+      "file": "20261027000000_billing_runner_foundation.sql",
+      "kind": "new",
+      "orReplace": false
+    },
+    {
+      "name": "list_open_attempts",
+      "file": "20261027000000_billing_runner_foundation.sql",
+      "kind": "new",
+      "orReplace": false
+    },
+    {
+      "name": "mark_request_sent",
+      "file": "20261027000000_billing_runner_foundation.sql",
+      "kind": "new",
+      "orReplace": false
+    },
+    {
+      "name": "record_attention_event",
+      "file": "20261027000000_billing_runner_foundation.sql",
+      "kind": "new",
+      "orReplace": false
+    },
+    {
+      "name": "record_customer_confirmation",
+      "file": "20261028000000_billing_customer_flows.sql",
+      "kind": "new",
+      "orReplace": false
+    },
+    {
+      "name": "record_provider_answer",
+      "file": "20261027000000_billing_runner_foundation.sql",
+      "kind": "new",
+      "orReplace": false
+    },
+    {
+      "name": "record_reconciliation",
+      "file": "20261027000000_billing_runner_foundation.sql",
+      "kind": "new",
+      "orReplace": false
+    },
+    {
+      "name": "replace_payment_method",
+      "file": "20261028000000_billing_customer_flows.sql",
+      "kind": "new",
+      "orReplace": false
+    },
+    {
+      "name": "resolve_notice",
+      "file": "20261028000000_billing_customer_flows.sql",
+      "kind": "new",
+      "orReplace": false
+    },
+    {
+      "name": "sweep_stale_claims",
+      "file": "20261026000000_billing_automation_foundation.sql",
+      "kind": "new",
+      "orReplace": false
+    }
+  ],
+  "triggers": [
+    {
+      "trigger": "billing_settings_set_updated_at",
+      "timing": "before update",
+      "table": "billing_settings",
+      "file": "20261026000000_billing_automation_foundation.sql",
+      "liveTable": false
+    },
+    {
+      "trigger": "business_subscriptions_launch_end",
+      "timing": "before insert or update",
+      "table": "business_subscriptions",
+      "file": "20261026000000_billing_automation_foundation.sql",
+      "liveTable": true
+    },
+    {
+      "trigger": "billing_transactions_no_dry_run",
+      "timing": "before insert or update",
+      "table": "billing_transactions",
+      "file": "20261027000000_billing_runner_foundation.sql",
+      "liveTable": true
+    }
+  ],
+  "indexes": [
+    {
+      "index": "billing_charge_attempts_cycle_attempt_uidx",
+      "unique": true,
+      "table": "billing_charge_attempts",
+      "file": "20261026000000_billing_automation_foundation.sql"
+    },
+    {
+      "index": "billing_charge_attempts_one_open_uidx",
+      "unique": true,
+      "table": "billing_charge_attempts",
+      "file": "20261026000000_billing_automation_foundation.sql"
+    },
+    {
+      "index": "billing_charge_attempts_one_paid_cycle_uidx",
+      "unique": true,
+      "table": "billing_charge_attempts",
+      "file": "20261026000000_billing_automation_foundation.sql"
+    },
+    {
+      "index": "billing_charge_attempts_payment_uidx",
+      "unique": true,
+      "table": "billing_charge_attempts",
+      "file": "20261026000000_billing_automation_foundation.sql"
+    },
+    {
+      "index": "billing_charge_attempts_open_idx",
+      "unique": false,
+      "table": "billing_charge_attempts",
+      "file": "20261026000000_billing_automation_foundation.sql"
+    },
+    {
+      "index": "billing_charge_attempts_run_idx",
+      "unique": false,
+      "table": "billing_charge_attempts",
+      "file": "20261026000000_billing_automation_foundation.sql"
+    },
+    {
+      "index": "billing_customer_confirmations_one_open_uidx",
+      "unique": true,
+      "table": "billing_customer_confirmations",
+      "file": "20261028000000_billing_customer_flows.sql"
+    },
+    {
+      "index": "billing_notices_open_idx",
+      "unique": false,
+      "table": "billing_notices",
+      "file": "20261028000000_billing_customer_flows.sql"
+    }
+  ],
+  "liveObjectsTouched": [
+    "column billing_payment_methods.card_updated_at",
+    "column billing_transactions.attempt_id",
+    "column billing_transactions.provider_document_id",
+    "column billing_transactions.provider_document_number",
+    "column business_subscriptions.launch_price_ends_at",
+    "function expire_due_trials() replaced",
+    "trigger billing_transactions_no_dry_run on billing_transactions (before insert or update)",
+    "trigger business_subscriptions_launch_end on business_subscriptions (before insert or update)"
+  ]
+}
