@@ -1,6 +1,6 @@
 /**
  * The emails of the no-card free trial (business model of 2026-12-02). Pure: kind + facts in, subject and text out - nothing is sent here.
- * Plain Hebrew text. Four go to the CUSTOMER and one ("owner_trial_followup") to the PORTAL OWNER; the sender picks the recipient by kind.
+ * Plain, friendly Hebrew text. Four go to the CUSTOMER and one ("owner_trial_followup") to the PORTAL OWNER; the sender picks the recipient by kind.
  * The customer texts carry no card data and no ids: the business name, the plan, the price, dates and a link. Every date comes from the
  * notice's payload (snapshotted from the subscription when it was queued), never from "today".
  */
@@ -59,17 +59,18 @@ export function renderTrialNotice(facts: { kind: TrialNoticeKind; businessName: 
   if (facts.kind === "trial_welcome") {
     const paymentLinkAt = formatDate(p.paymentLinkAt);
     return {
-      subject: `ברוכים הבאים: העמוד של ${name} באוויר`,
+      subject: `ברוכים הבאים! העמוד של ${name} באוויר 🎉`,
       text: join([
-        "שלום,",
+        "היי,",
         "",
-        `העמוד של ${name} כבר מופיע בפורטל נווה שמיר, ותקופת הניסיון${plan ? ` במסלול ${plan}` : ""} התחילה. בלי כרטיס אשראי ובלי חיוב.`,
-        trialEnds ? `הניסיון מסתיים ב-${trialEnds}.` : null,
-        paymentLinkAt ? `ב-${paymentLinkAt} נשלח לכם קישור להמשך המנוי. מי שממשיך מחויב לראשונה רק בסוף הניסיון.` : "לקראת סוף הניסיון נשלח לכם קישור להמשך המנוי. מי שממשיך מחויב לראשונה רק בסוף הניסיון.",
-        "אם לא תמשיכו, בסוף הניסיון העסק יעבור למסלול החינמי: רק כרטיס העסק יישאר מוצג, ושאר התוכן יוסתר ויימחק לצמיתות אחרי 30 יום.",
+        `שמחים שהצטרפתם! העמוד של ${name} כבר מופיע בפורטל נווה שמיר, ותקופת הניסיון${plan ? ` במסלול ${plan}` : ""} יצאה לדרך. בלי כרטיס אשראי ובלי חיוב.`,
+        trialEnds ? `אפשר ליהנות מהכל עד ${trialEnds}.` : null,
+        paymentLinkAt ? `ב-${paymentLinkAt} נשלח לכם קישור להמשך המנוי, למי שירצה להמשיך. החיוב הראשון יהיה רק בסוף הניסיון.` : "לקראת סוף הניסיון נשלח לכם קישור להמשך המנוי, למי שירצה להמשיך. החיוב הראשון יהיה רק בסוף הניסיון.",
+        "ואם תחליטו לא להמשיך, זה בסדר גמור: העסק יעבור למסלול החינמי, וכרטיס העסק ימשיך להופיע. שאר התוכן יוסתר, ויישמר עוד 30 יום למקרה שתשנו את דעתכם.",
         "",
         `לניהול העסק: ${origin}/business/dashboard`,
         "",
+        "בהצלחה,",
         SIGNATURE,
       ]),
     };
@@ -77,15 +78,15 @@ export function renderTrialNotice(facts: { kind: TrialNoticeKind; businessName: 
 
   if (facts.kind === "trial_payment_link") {
     return {
-      subject: `להמשך המנוי של ${name}`,
+      subject: `רוצים להמשיך? ${name} בפורטל`,
       text: join([
-        "שלום,",
+        "היי,",
         "",
-        `תקופת הניסיון של ${name}${trialEnds ? ` מסתיימת ב-${trialEnds}` : " מסתיימת בעוד כמה ימים"}.`,
-        `כדי שהעמוד ימשיך להופיע במלואו, הצטרפו למנוי${plan ? ` ${plan}` : ""}${price ? ` (${price}, מחיר השקה)` : ""} בקישור:`,
+        `הניסיון של ${name}${trialEnds ? ` מסתיים ב-${trialEnds}` : " מסתיים בעוד כמה ימים"}, ונשמח שתישארו איתנו!`,
+        `כדי שהעמוד ימשיך להופיע במלואו, אפשר להצטרף למנוי${plan ? ` ${plan}` : ""}${price ? ` (${price}, מחיר השקה)` : ""} בקישור:`,
         continueLink,
-        trialEnds ? `החיוב הראשון יתבצע רק ב-${trialEnds}, בסוף הניסיון.` : "החיוב הראשון יתבצע רק בסוף הניסיון.",
-        "אם לא תצטרפו, בסוף הניסיון העסק יעבור למסלול החינמי: רק כרטיס העסק יישאר מוצג, ושאר התוכן יוסתר ויימחק לצמיתות אחרי 30 יום.",
+        trialEnds ? `שימו לב: החיוב הראשון יתבצע רק ב-${trialEnds}, בסוף הניסיון, ולא לפני.` : "שימו לב: החיוב הראשון יתבצע רק בסוף הניסיון, ולא לפני.",
+        "ואם בחרתם לא להמשיך, אין שום בעיה. העסק יעבור למסלול החינמי עם כרטיס העסק, ושאר התוכן יישמר עוד 30 יום.",
         "",
         SIGNATURE,
       ]),
@@ -96,11 +97,11 @@ export function renderTrialNotice(facts: { kind: TrialNoticeKind; businessName: 
     return {
       subject: `${name} עבר למסלול החינמי`,
       text: join([
-        "שלום,",
+        "היי,",
         "",
-        `תקופת הניסיון של ${name} הסתיימה, והעסק עבר למסלול החינמי. בפורטל מוצג עכשיו רק כרטיס העסק, בלי העמוד הפנימי.`,
-        purgeAt ? `התוכן שהעליתם (תמונות, שירותים, שעות פעילות ותיאור) שמור עד ${purgeAt}, ואז יימחק לצמיתות.` : "התוכן שהעליתם שמור 30 יום, ואז יימחק לצמיתות.",
-        "אם תצטרפו למנוי לפני כן, הכל יחזור בדיוק כמו שהיה:",
+        `תקופת הניסיון של ${name} הסתיימה, והעסק עבר למסלול החינמי. כרטיס העסק ממשיך להופיע בפורטל, והעמוד הפנימי מוסתר בינתיים.`,
+        purgeAt ? `דאגנו לשמור הכל: התמונות, השירותים, שעות הפעילות והתיאור שמורים אצלנו עד ${purgeAt}.` : "דאגנו לשמור הכל: התמונות, השירותים, שעות הפעילות והתיאור שמורים אצלנו עוד 30 יום.",
+        purgeAt ? `רוצים להחזיר את העמוד המלא? מצטרפים למנוי והכל חוזר בדיוק כמו שהיה, עד ${purgeAt}:` : "רוצים להחזיר את העמוד המלא? מצטרפים למנוי והכל חוזר בדיוק כמו שהיה, בתוך 30 הימים האלה:",
         continueLink,
         "",
         SIGNATURE,
@@ -110,14 +111,14 @@ export function renderTrialNotice(facts: { kind: TrialNoticeKind; businessName: 
 
   if (facts.kind === "trial_purge_warning") {
     return {
-      subject: `בעוד 7 ימים יימחק התוכן של ${name}`,
+      subject: `תזכורת ידידותית: התוכן של ${name} יימחק בעוד 7 ימים`,
       text: join([
-        "שלום,",
+        "היי,",
         "",
-        `${purgeAt ? `ב-${purgeAt}` : "בעוד 7 ימים"} יימחקו לצמיתות התמונות, השירותים, שעות הפעילות והתיאור של ${name}. אחרי המחיקה לא נוכל לשחזר אותם.`,
-        "כדי לשמור עליהם ולהחזיר את העמוד המלא, הצטרפו למנוי:",
+        `רצינו לוודא שלא תפספסו: ${purgeAt ? `ב-${purgeAt}` : "בעוד 7 ימים"} יימחקו לצמיתות התמונות, השירותים, שעות הפעילות והתיאור של ${name}, ואחרי המחיקה לא נוכל לשחזר אותם.`,
+        "אם תרצו לשמור עליהם ולהחזיר את העמוד המלא, מספיק להצטרף למנוי:",
         continueLink,
-        "כרטיס העסק במסלול החינמי ימשיך להופיע גם אם לא תצטרפו.",
+        "ואם לא, כרטיס העסק במסלול החינמי ימשיך להופיע כרגיל.",
         "",
         SIGNATURE,
       ]),
