@@ -14,6 +14,8 @@ export type BusinessPlan = {
   /** Real differences vs. the tier above — shown so the comparison is honest, not just a list of positives. */
   notIncluded: string[];
   ctaLabel: string;
+  /** Small line shown under the button (e.g. "בלי כרטיס אשראי"). */
+  ctaNote?: string;
   ctaHref: string;
   highlighted: boolean;
 };
@@ -52,7 +54,8 @@ export const BUSINESS_PLANS: BusinessPlan[] = [
       "עריכת העסק פעם אחת בכל חודש קלנדרי (לפי שעון ישראל)",
     ],
     notIncluded: ["ללא פרסום בעמוד הבית", "ללא הצגה ראשונה בעמוד העסקים"],
-    ctaLabel: "מתחילים ניסיון חינם, בלי כרטיס אשראי",
+    ctaLabel: "מתחילים ניסיון בחינם",
+    ctaNote: "בלי כרטיס אשראי",
     ctaHref: "/business/register/plus",
     highlighted: true,
   },
@@ -70,7 +73,8 @@ export const BUSINESS_PLANS: BusinessPlan[] = [
     ],
     // The promotion starts with the first successful payment, not during the free trial (owner decision, 2026-12-02).
     notIncluded: ["הפרסום בעמוד הבית וההצגה הראשונה מתחילים עם התשלום הראשון, לא בתקופת הניסיון"],
-    ctaLabel: "מתחילים ניסיון חינם, בלי כרטיס אשראי",
+    ctaLabel: "מתחילים ניסיון בחינם",
+    ctaNote: "בלי כרטיס אשראי",
     ctaHref: "/business/register/premium",
     highlighted: false,
   },

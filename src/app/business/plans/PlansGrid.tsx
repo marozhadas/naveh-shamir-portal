@@ -57,6 +57,7 @@ export function PlansGrid({ plans }: PlansGridProps) {
               <Button href={ctaHrefFor(plan, interval)} variant={plan.highlighted ? "accent" : "primary"} fullWidth>
                 {plan.ctaLabel}
               </Button>
+              {plan.ctaNote && <p className={styles.ctaNote}>{plan.ctaNote}</p>}
             </div>
           );
         })}

@@ -154,6 +154,13 @@
   color: var(--color-text-primary);
 }
 
+.ctaNote {
+  margin: 0;
+  text-align: center;
+  font-size: var(--fs-body-xs, 0.8125rem);
+  color: var(--color-text-secondary);
+}
+
 .notIncludedList {
   list-style: none;
   margin: 0;
