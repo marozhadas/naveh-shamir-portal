@@ -15,7 +15,7 @@ describe("the no-card trial emails", () => {
     expect(text).toContain("בלי כרטיס אשראי ובלי חיוב");
     expect(text).toContain("16 בדצמבר 2026");
     expect(text).toContain("12 בדצמבר 2026");
-    expect(text).toContain("יימחק לצמיתות אחרי 30 יום");
+    expect(text).toContain("יישמר עוד 30 יום");
   });
 
   it("payment link: the link, the launch price, and that the first charge is only at the end of the trial", () => {
@@ -28,9 +28,9 @@ describe("the no-card trial emails", () => {
   it("moved to free: only the card shows, content kept until the purge date, the link restores everything", () => {
     const { subject, text } = renderTrialNotice({ ...base, kind: "trial_moved_to_free", payload: { purgeAt: PURGE_AT } });
     expect(subject).toContain("עבר למסלול החינמי");
-    expect(text).toContain("רק כרטיס העסק");
+    expect(text).toContain("כרטיס העסק ממשיך להופיע");
     expect(text).toContain("15 בינואר 2027");
-    expect(text).toContain("הכל יחזור");
+    expect(text).toContain("הכל חוזר בדיוק כמו שהיה");
     expect(text).toContain(CONTINUE_SUBSCRIPTION_PATH);
   });
 
