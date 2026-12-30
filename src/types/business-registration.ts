@@ -50,6 +50,8 @@ export type BusinessRegistrationRow = {
   services: { title: string; description?: string; priceLabel?: string }[] | null;
   /** Plus/Premium-only customer testimonials shown in a carousel on the profile page (see the "add_testimonials_to_business_registrations" migration) — always null for a "free" registration. */
   testimonials: { authorName: string; text: string; roleOrContext?: string; imageUrl?: string }[] | null;
+  /** The owner's own photo, shown next to the "אודות העסק" heading (see the "owner_photo" migration). Null = no photo, the section looks as it always did. */
+  owner_photo: { url: string; alt: string } | null;
   opening_hours:
     | {
         day: "sunday" | "monday" | "tuesday" | "wednesday" | "thursday" | "friday" | "saturday";

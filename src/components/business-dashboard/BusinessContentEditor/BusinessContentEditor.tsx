@@ -22,7 +22,7 @@ export type EditorSaveResult =
   | { status: "invalid-link" | "server-error" | "error"; message: string };
 
 export type EditorUploadResult = { success: true; url: string } | { success: false; message: string };
-export type EditorMediaKind = "cover" | "gallery" | "testimonial";
+export type EditorMediaKind = "cover" | "gallery" | "testimonial" | "owner";
 
 type BusinessContentEditorProps = {
   initialValues: BusinessManagementEditValues;
@@ -130,6 +130,23 @@ export function BusinessContentEditor({
     const previousUrl = values.coverImage.url;
     update("coverImage", { url, alt: values.coverImage.alt || values.businessName });
     if (previousUrl && removeMediaAction) void removeMediaAction(previousUrl);
+  }
+
+  async function handleOwnerPhotoSelect(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    const url = await uploadImage("owner", "owner", file);
+    if (!url) return;
+    const previousUrl = values.ownerPhoto?.url;
+    update("ownerPhoto", { url, alt: `בעלת ${values.businessName || "העסק"}` });
+    if (previousUrl && removeMediaAction) void removeMediaAction(previousUrl);
+  }
+
+  function removeOwnerPhoto() {
+    const previous = values.ownerPhoto?.url;
+    update("ownerPhoto", null);
+    if (previous && removeMediaAction) void removeMediaAction(previous);
   }
 
   async function handleGallerySelect(event: ChangeEvent<HTMLInputElement>) {
@@ -325,6 +342,25 @@ export function BusinessContentEditor({
             <label htmlFor={id("full")}>אודות העסק</label>
             <textarea id={id("full")} rows={5} value={values.fullDescription} onChange={(e) => update("fullDescription", e.target.value)} />
             <FieldErrors errors={fieldErrors.fullDescription} />
+          </div>
+          <div className={styles.field}>
+            <span>תמונה של בעלת/בעל העסק (לא חובה)</span>
+            <div className={styles.avatarRow}>
+              {values.ownerPhoto?.url && (
+                // eslint-disable-next-line @next/next/no-img-element -- owner-side preview of an image that is not yet published
+                <img src={values.ownerPhoto.url} alt="" className={styles.avatarPreview} />
+              )}
+              <label className={styles.replaceButton} aria-busy={uploading === "owner"}>
+                {uploadLabel("owner", values.ownerPhoto?.url ? "החלפת תמונה" : "הוספת תמונה")}
+                <input type="file" accept="image/jpeg,image/png,image/webp" onChange={handleOwnerPhotoSelect} disabled={busy} className={styles.imageInput} />
+              </label>
+              {values.ownerPhoto?.url && (
+                <Button type="button" variant="secondary" size="compact" onClick={removeOwnerPhoto}>
+                  הסרת תמונה
+                </Button>
+              )}
+            </div>
+            <p className={styles.hint}>התמונה תופיע ליד הכותרת «אודות העסק» בעמוד העסק. בלי תמונה, העמוד נשאר כמו שהוא. עד 5MB.</p>
           </div>
 
           <div className={styles.field}>

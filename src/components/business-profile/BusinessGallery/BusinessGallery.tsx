@@ -44,7 +44,7 @@ export function BusinessGallery({ images }: BusinessGalleryProps) {
       <h2 id="gallery-heading" className={styles.heading}>
         גלריה
       </h2>
-      <div className={styles.grid}>
+      <div className={styles.grid} data-count={sorted.length} data-rows={sorted.length <= 6 ? "2" : sorted.length <= 8 ? "3" : "auto"} data-parity={sorted.length % 2 === 0 ? "even" : "odd"}>
         {sorted.map((image, index) => (
           <button
             key={image.id}
@@ -54,7 +54,7 @@ export function BusinessGallery({ images }: BusinessGalleryProps) {
             aria-label={`הצגת תמונה מוגדלת: ${image.alt}`}
           >
             {image.src ? (
-              <Image src={image.src} alt={image.alt} fill sizes="200px" className={styles.thumbImage} />
+              <Image src={image.src} alt={image.alt} fill sizes="(max-width: 640px) 100vw, 50vw" className={styles.thumbImage} />
             ) : (
               <span className={styles.thumbPlaceholder} aria-hidden="true" />
             )}

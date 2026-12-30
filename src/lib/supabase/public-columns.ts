@@ -22,7 +22,7 @@ import type { BusinessReviewRow } from "@/types/business-review";
 // ── Businesses (read through the public_business_listings view, never the base table) ────────────
 
 export const PUBLIC_BUSINESS_COLUMNS =
-  "id, slug, business_name, category_id, category_ids, business_type, description, short_description, website_url, address, service_area, address_type, featured, verified, created_at, reviewed_at, plan_tier, active_plan_id, public_phone, public_whatsapp, public_email, cover_image, gallery, services, opening_hours, social_links, promotion, testimonials, status" as const;
+  "id, slug, business_name, category_id, category_ids, business_type, description, short_description, website_url, address, service_area, address_type, featured, verified, created_at, reviewed_at, plan_tier, active_plan_id, public_phone, public_whatsapp, public_email, cover_image, gallery, services, opening_hours, social_links, promotion, testimonials, status, owner_photo" as const;
 
 export type PublicBusinessRow = Pick<
   BusinessRegistrationRow,
@@ -55,6 +55,7 @@ export type PublicBusinessRow = Pick<
   | "promotion"
   | "testimonials"
   | "status"
+  | "owner_photo"
 >;
 
 // ── Events ────────────────────────────────────────────────────────────────────────────────────────

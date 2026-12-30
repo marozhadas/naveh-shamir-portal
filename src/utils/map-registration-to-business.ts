@@ -126,6 +126,7 @@ export function mapRegistrationToBusiness(row: MappableRegistrationRow): Busines
       imageUrl: testimonial.imageUrl,
       order: index,
     })),
+    ownerPhoto: row.owner_photo?.url ? { src: row.owner_photo.url, alt: row.owner_photo.alt } : undefined,
     socialLinks: row.social_links
       ? { instagram: row.social_links.instagramUrl, facebook: row.social_links.facebookUrl, tiktok: row.social_links.tiktokUrl }
       : undefined,

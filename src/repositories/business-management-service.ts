@@ -68,6 +68,8 @@ function buildContentPatch(values: BusinessManagementEditValues) {
       tiktokUrl: values.tiktokUrl || undefined,
     },
     promotion: values.promotion,
+    // undefined leaves the stored photo untouched; null removes it
+    ...(values.ownerPhoto !== undefined ? { owner_photo: values.ownerPhoto } : {}),
   };
 }
 

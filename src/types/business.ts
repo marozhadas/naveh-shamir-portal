@@ -125,6 +125,8 @@ export type Business = {
   openingHours?: BusinessOpeningHours[];
   services?: BusinessService[];
   testimonials?: BusinessTestimonial[];
+  /** The owner's photo, shown beside the "אודות העסק" heading. Absent = no photo. */
+  ownerPhoto?: { src: string; alt: string };
   socialLinks?: BusinessSocialLinks;
   highlights?: string[];
   promotion?: BusinessPromotion;
