@@ -67,7 +67,19 @@ export async function handleBillingRun(request: Request, deps: EndpointDeps): Pr
   } catch {
     provider = null;
   }
-  if (!provider) return json({ ok: false, reason: "provider-not-configured" }, 503);
+  if (!provider) {
+    // No payment provider: nothing can be charged or reconciled, so none of that runs. The customers' notices (the trial emails) do not need
+    // a provider and still go out; the answer says plainly that the charging part was skipped.
+    let notices: Awaited<ReturnType<typeof deliverPendingNotices>> | { errored: true } | null = null;
+    if (deps.getNotices) {
+      try {
+        notices = await deliverPendingNotices(deps.getNotices());
+      } catch {
+        notices = { errored: true };
+      }
+    }
+    return json({ ok: true, chargingSkipped: "provider-not-configured", notices });
+  }
 
   const store = deps.getStore();
   try {
