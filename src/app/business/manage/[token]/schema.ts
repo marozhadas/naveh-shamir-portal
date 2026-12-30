@@ -1,5 +1,5 @@
 import type { z } from "zod";
-import { plusBusinessRegistrationObjectSchema } from "@/app/business/register/plus/schema";
+import { mediaSchema, plusBusinessRegistrationObjectSchema } from "@/app/business/register/plus/schema";
 
 /**
  * What a business owner can change through their secret self-edit link — every field here is the
@@ -31,6 +31,9 @@ export const businessManagementEditObjectSchema = plusBusinessRegistrationObject
   facebookUrl: true,
   tiktokUrl: true,
   promotion: true,
+}).extend({
+  /** Optional: the owner's photo beside "אודות העסק". null = remove it, undefined = leave what is stored untouched. */
+  ownerPhoto: mediaSchema.nullish(),
 });
 
 export const businessManagementEditSchema = businessManagementEditObjectSchema.superRefine((values, ctx) => {

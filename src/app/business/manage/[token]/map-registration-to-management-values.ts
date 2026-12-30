@@ -35,5 +35,6 @@ export function mapRegistrationToManagementValues(registration: BusinessRegistra
     facebookUrl: registration.social_links?.facebookUrl ?? "",
     tiktokUrl: registration.social_links?.tiktokUrl ?? "",
     promotion: registration.promotion ?? null,
+    ownerPhoto: registration.owner_photo ?? null,
   };
 }

@@ -82,6 +82,7 @@ export type Database = {
           | "gallery"
           | "services"
           | "testimonials"
+          | "owner_photo"
           | "opening_hours"
           | "social_links"
           | "promotion"
@@ -118,6 +119,7 @@ export type Database = {
           gallery?: BusinessRegistrationRow["gallery"];
           services?: BusinessRegistrationRow["services"];
           testimonials?: BusinessRegistrationRow["testimonials"];
+          owner_photo?: BusinessRegistrationRow["owner_photo"];
           opening_hours?: BusinessRegistrationRow["opening_hours"];
           social_links?: BusinessRegistrationRow["social_links"];
           promotion?: BusinessRegistrationRow["promotion"];

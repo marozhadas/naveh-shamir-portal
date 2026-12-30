@@ -17,12 +17,13 @@ export function isOwnedBusinessMediaUrl(url: string, supabaseUrl: string, regist
   return url.startsWith(prefix) && !url.slice(prefix.length).includes("..");
 }
 
-/** Every image URL referenced by an edit payload (cover, gallery, testimonial photos). */
+/** Every image URL referenced by an edit payload (cover, gallery, testimonial photos, the owner's photo). */
 export function collectBusinessImageUrls(values: {
   coverImage: { url: string };
   gallery: { url: string }[];
   testimonials: { imageUrl?: string }[];
+  ownerPhoto?: { url: string } | null;
 }): string[] {
-  const urls = [values.coverImage.url, ...values.gallery.map((image) => image.url), ...values.testimonials.map((t) => t.imageUrl ?? "")];
+  const urls = [values.coverImage.url, ...values.gallery.map((image) => image.url), ...values.testimonials.map((t) => t.imageUrl ?? ""), values.ownerPhoto?.url ?? ""];
   return urls.filter((url) => url.length > 0);
 }

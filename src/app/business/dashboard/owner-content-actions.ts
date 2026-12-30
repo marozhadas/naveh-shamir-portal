@@ -103,6 +103,7 @@ export async function saveOwnerBusinessContentAction(values: BusinessManagementE
       coverImage: context.row.cover_image ?? { url: "" },
       gallery: context.row.gallery ?? [],
       testimonials: context.row.testimonials ?? [],
+      ownerPhoto: context.row.owner_photo,
     }),
   );
   const submittedUrls = collectBusinessImageUrls(parsed.data);
@@ -165,8 +166,8 @@ const UPLOAD_ERROR_MESSAGE: Record<string, string> = {
 };
 
 /** Upload only — consumes nothing; the monthly edit is spent solely by a successful save. The destination folder comes from the session, never from the client. */
-export async function uploadOwnerBusinessMediaAction(kind: "cover" | "gallery" | "testimonial", formData: FormData): Promise<UploadOwnerMediaState> {
-  if (kind !== "cover" && kind !== "gallery" && kind !== "testimonial") return { success: false, message: "סוג תמונה לא תקין." };
+export async function uploadOwnerBusinessMediaAction(kind: "cover" | "gallery" | "testimonial" | "owner", formData: FormData): Promise<UploadOwnerMediaState> {
+  if (kind !== "cover" && kind !== "gallery" && kind !== "testimonial" && kind !== "owner") return { success: false, message: "סוג תמונה לא תקין." };
 
   const context = await resolveOwnerContext();
   if (!context.ok) return { success: false, message: context.message };
@@ -201,6 +202,7 @@ export async function discardOwnerBusinessMediaAction(url: string): Promise<void
     coverImage: context.row.cover_image ?? { url: "" },
     gallery: context.row.gallery ?? [],
     testimonials: context.row.testimonials ?? [],
+    ownerPhoto: context.row.owner_photo,
   });
   if (savedUrls.includes(url)) return;
 

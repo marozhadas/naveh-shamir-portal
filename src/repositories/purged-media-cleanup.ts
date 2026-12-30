@@ -18,7 +18,7 @@ const BUCKET = "business-media";
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PAGE = 1000;
 /** Every column of the row that can point at an image: whatever one of them still mentions is kept. */
-const REFERENCE_COLUMNS = "cover_image, gallery, testimonials, services, promotion, description";
+const REFERENCE_COLUMNS = "cover_image, gallery, testimonials, services, promotion, description, owner_photo";
 
 type Row = Record<string, unknown>;
 type Failure = { message: string } | null;

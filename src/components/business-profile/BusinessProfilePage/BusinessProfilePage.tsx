@@ -79,7 +79,7 @@ export function BusinessProfilePage({
           <BusinessHero business={business} />
           {business.promotion && <BusinessPromotionBanner promotion={business.promotion} />}
           {business.gallery && business.gallery.length > 0 && <BusinessGallery images={business.gallery} />}
-          <BusinessAbout description={description} highlights={business.highlights} />
+          <BusinessAbout description={description} highlights={business.highlights} ownerPhoto={business.ownerPhoto} />
           {business.services && business.services.length > 0 && <BusinessServices services={business.services} />}
           {business.testimonials && business.testimonials.length > 0 && <BusinessTestimonialsCarousel testimonials={business.testimonials} />}
           {access.canShowReviews && reviewsBusinessId && <BusinessReviewsSection businessId={reviewsBusinessId} reviews={reviews} />}

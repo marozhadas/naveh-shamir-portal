@@ -36,6 +36,7 @@ function makeRow(overrides: Partial<BusinessRegistrationRow> = {}): BusinessRegi
     gallery: null,
     services: null,
     testimonials: null,
+    owner_photo: null,
     opening_hours: null,
     social_links: null,
     promotion: null,
