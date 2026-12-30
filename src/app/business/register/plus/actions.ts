@@ -3,7 +3,9 @@
 import { createAdminSupabaseClient, isSupabaseAdminConfigured } from "@/lib/supabase/admin-client";
 import { getSupabaseSessionUser } from "@/lib/supabase/server-client";
 import { registrationSlug } from "@/utils/registration-slug";
+import { after } from "next/server";
 import { activateNoCardTrialAtRegistration } from "@/repositories/no-card-trial-activation";
+import { sendTrialWelcomeNowInProduction } from "@/lib/billing/send-welcome-now";
 import { buildPrivacyConsentRecord } from "@/data/privacy-policy";
 import { uploadBusinessMedia } from "@/repositories/business-media-service";
 import { plusBusinessRegistrationSchema } from "./schema";
@@ -118,7 +120,7 @@ async function submitExtendedBusinessRegistration(
       category_ids: values.categoryIds,
       business_type: values.businessType,
       description: values.fullDescription,
-      short_description: values.shortDescription,
+      short_description: values.shortDescription || null,
       contact_name: values.contactName,
       phone: values.contactPhone,
       whatsapp_phone: values.publicWhatsapp || null,
@@ -134,7 +136,7 @@ async function submitExtendedBusinessRegistration(
       gallery: values.gallery,
       services: values.services,
       testimonials: values.testimonials.length > 0 ? values.testimonials : null,
-      opening_hours: values.openingHours,
+      opening_hours: values.openingHours.length > 0 ? values.openingHours : null,
       social_links: {
         instagramUrl: values.instagramUrl || undefined,
         facebookUrl: values.facebookUrl || undefined,
@@ -163,6 +165,9 @@ async function submitExtendedBusinessRegistration(
         console.error("[submitExtendedBusinessRegistration] trial not started, business left pending:", trial.reason);
         return { status: "success", registrationId: values.registrationId, trialStarted: false };
       }
+      // The welcome email goes out right now, after the response, so the owner does not wait for it. Best effort: if it fails the
+      // notice stays in the outbox for the scheduled delivery, and the registration is unaffected.
+      after(() => sendTrialWelcomeNowInProduction());
       return { status: "success", registrationId: values.registrationId, trialStarted: true, trialEndsAt: trial.trialEndsAt };
     }
 

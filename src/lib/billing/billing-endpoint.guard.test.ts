@@ -64,7 +64,8 @@ describe("the billing scheduler endpoint is disabled and connected to nothing", 
       .filter((file) => /from "@\/(lib|domain)\/billing\//.test(read(file)))
       .map(rel)
       .sort();
-    expect(importers).toEqual(["app/admin/(protected)/billing/actions.ts", "app/api/billing/run/route.ts", "app/business/dashboard/(chrome)/subscription/page.tsx", "app/business/dashboard/sumit-subscription-actions.ts", "components/business-dashboard/SumitBillingPanel/SumitBillingPanel.tsx", "lib/admin/billing-attention-data.ts", "lib/admin/billing-attention-view.ts"]);
+    // app/business/register/plus/actions.ts: sends the welcome email right after sign-up (send-welcome-now.ts: notice delivery only, no provider, no charge runner)
+    expect(importers).toEqual(["app/admin/(protected)/billing/actions.ts", "app/api/billing/run/route.ts", "app/business/dashboard/(chrome)/subscription/page.tsx", "app/business/dashboard/sumit-subscription-actions.ts", "app/business/register/plus/actions.ts", "components/business-dashboard/SumitBillingPanel/SumitBillingPanel.tsx", "lib/admin/billing-attention-data.ts", "lib/admin/billing-attention-view.ts"]);
   });
 });
 

@@ -1,4 +1,5 @@
 import { renderBillingNotice } from "@/domain/billing/notices";
+import { renderBrandedEmailHtml } from "@/lib/email/branded-email-html";
 import type { NoticeStore } from "./customer-store";
 
 /**
@@ -18,7 +19,7 @@ import type { NoticeStore } from "./customer-store";
 /** stopRun: every other notice would fail the same way (key, domain, permission, rate limit): stop, and put the rest of the batch back untouched. */
 export type NoticeSendResult = { status: "sent" | "failed" | "uncertain" | "skipped"; error?: string; stopRun?: boolean };
 /** idempotencyKey: one per notice. It lets the provider drop a repeat of the same message within ITS 24-hour window - it is not a guarantee against duplicates beyond that. */
-export type NoticeSender = (message: { to: string; subject: string; text: string; idempotencyKey: string }) => Promise<NoticeSendResult>;
+export type NoticeSender = (message: { to: string; subject: string; text: string; html?: string; idempotencyKey: string }) => Promise<NoticeSendResult>;
 
 export type NoticeReport = { queued: number; claimed: number; sent: number; failed: number; uncertain: number; skipped: number; errored: boolean; stoppedBecause?: string };
 
@@ -53,7 +54,7 @@ export async function deliverPendingNotices(deps: {
         } else {
           const rendered = renderBillingNotice({ kind: notice.kind, businessName: notice.businessName, payload: notice.payload, siteOrigin: deps.siteOrigin });
           // a person who knowingly accepted a second copy raised the epoch: that is a NEW key (the old one may still be remembered by the provider)
-          result = await deps.send({ to, subject: rendered.subject, text: rendered.text, idempotencyKey: noticeIdempotencyKey(notice.id, notice.requestEpoch) });
+          result = await deps.send({ to, subject: rendered.subject, text: rendered.text, html: renderBrandedEmailHtml({ subject: rendered.subject, text: rendered.text, siteOrigin: deps.siteOrigin }), idempotencyKey: noticeIdempotencyKey(notice.id, notice.requestEpoch) });
         }
       } catch (error) {
         result = { status: "failed", error: error instanceof Error ? error.message : "unknown error" };

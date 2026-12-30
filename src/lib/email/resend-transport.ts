@@ -58,7 +58,8 @@ export function readResendConfig(env: { RESEND_API_KEY?: string; RESEND_FROM_EMA
 /** `Name <address>`: the display name has no control characters, quotes or angle brackets. */
 export const formatFrom = (config: Pick<ResendConfig, "fromEmail" | "fromName">): string => `${config.fromName} <${config.fromEmail}>`;
 
-export type ResendMessage = { to: string; subject: string; text: string; idempotencyKey?: string };
+/** `html` is the branded version; `text` is always sent too, as the plain alternative. */
+export type ResendMessage = { to: string; subject: string; text: string; html?: string; idempotencyKey?: string };
 
 /**
  * What kind of failure it was - this decides what is worth doing next (Resend's documented errors: https://resend.com/docs/api-reference/errors):
@@ -105,7 +106,7 @@ export async function sendWithResend(config: ResendConfig, message: ResendMessag
   const timer = setTimeout(() => controller.abort(), deps.timeoutMs ?? 15_000);
   try {
     const send = deps.fetch ?? (globalThis.fetch as unknown as FetchLike);
-    const response = await send(RESEND_API_URL, { method: "POST", headers, body: JSON.stringify({ from: formatFrom(config), to: [message.to], subject: message.subject, text: message.text }), signal: controller.signal });
+    const response = await send(RESEND_API_URL, { method: "POST", headers, body: JSON.stringify({ from: formatFrom(config), to: [message.to], subject: message.subject, text: message.text, ...(message.html ? { html: message.html } : {}) }), signal: controller.signal });
     let body: unknown = null;
     try {
       body = await response.json();

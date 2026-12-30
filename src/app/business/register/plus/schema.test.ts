@@ -173,3 +173,30 @@ describe("plusBusinessRegistrationSchema", () => {
     expect(result.success).toBe(false);
   });
 });
+
+describe("plusBusinessRegistrationSchema - skipped steps", () => {
+  const emptyStep2 = { coverImage: null, shortDescription: "", fullDescription: "", gallery: [] };
+  const emptyStep3 = { services: [], testimonials: [] };
+  const emptyStep4 = { openingHours: [], websiteUrl: "", publicEmail: "", publicWhatsapp: "" };
+
+  it("accepts empty steps 2, 3 and 4 when they are listed as skipped", () => {
+    const result = plusBusinessRegistrationSchema.safeParse(makeValidInput({ ...emptyStep2, ...emptyStep3, ...emptyStep4, skippedSteps: [2, 3, 4] }));
+    expect(result.success).toBe(true);
+  });
+
+  it("still refuses empty step content that was NOT skipped", () => {
+    expect(plusBusinessRegistrationSchema.safeParse(makeValidInput({ ...emptyStep2, skippedSteps: [3, 4] })).success).toBe(false);
+    expect(plusBusinessRegistrationSchema.safeParse(makeValidInput({ ...emptyStep3, skippedSteps: [2, 4] })).success).toBe(false);
+    expect(plusBusinessRegistrationSchema.safeParse(makeValidInput({ ...emptyStep4, skippedSteps: [2, 3] })).success).toBe(false);
+  });
+
+  it("never lets step 1 or the consent step be skipped", () => {
+    expect(plusBusinessRegistrationSchema.safeParse(makeValidInput({ businessName: "", skippedSteps: [1] })).success).toBe(false);
+    expect(plusBusinessRegistrationSchema.safeParse(makeValidInput({ privacyConsent: false, skippedSteps: [5] })).success).toBe(false);
+    expect(plusBusinessRegistrationSchema.safeParse(makeValidInput({ skippedSteps: [1] })).success).toBe(false);
+  });
+
+  it("refuses a half-written description even in a skipped step", () => {
+    expect(plusBusinessRegistrationSchema.safeParse(makeValidInput({ ...emptyStep2, fullDescription: "קצר מדי", skippedSteps: [2] })).success).toBe(false);
+  });
+});

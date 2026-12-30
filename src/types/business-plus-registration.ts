@@ -67,6 +67,9 @@ export type PlusBusinessRegistrationInput = {
   address: string;
   serviceArea: string;
 
+  /** Wizard steps (2-4) the owner explicitly skipped: their fields may be empty. Step 1 and the final step are never skippable. */
+  skippedSteps?: number[];
+
   coverImage: BusinessMediaInput | null;
   gallery: BusinessGalleryImageInput[];
 

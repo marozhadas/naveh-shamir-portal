@@ -168,8 +168,37 @@ function crossFieldRefine(values: z.infer<typeof plusBusinessRegistrationObjectS
   }
 }
 
-/** Full schema — the server's single source of truth (actions.ts), and used by the wizard's own final full-form check before it ever calls the server. */
-export const plusBusinessRegistrationSchema = plusBusinessRegistrationObjectSchema.superRefine(crossFieldRefine);
+/** The wizard steps the owner may skip entirely (2 = images and description, 3 = services, 4 = hours and contact details). Step 1 and the last step are always required. */
+export const SKIPPABLE_STEPS = [2, 3, 4] as const;
+
+/**
+ * Full schema — the server's single source of truth (actions.ts). The fields of a step the owner explicitly skipped
+ * (`skippedSteps`) may be empty; for every step that was NOT skipped the strict rules of plusBusinessRegistrationObjectSchema
+ * apply unchanged, so a registration without `skippedSteps` is validated exactly as before.
+ */
+const plusBusinessRegistrationSkippableObjectSchema = plusBusinessRegistrationObjectSchema.extend({
+  skippedSteps: z.array(z.number().int().min(2).max(4)).max(3).optional(),
+  coverImage: mediaSchema.nullable(),
+  shortDescription: z.string().trim().max(300, "התיאור הקצר ארוך מדי — עד 300 תווים"),
+  fullDescription: z.string().trim().max(2000, "התיאור המלא ארוך מדי"),
+  services: z.array(serviceSchema).max(12, "עד 12 שירותים"),
+  openingHours: z.array(openingHoursDaySchema).max(7, "יש להגדיר את כל ימות השבוע"),
+});
+
+export const plusBusinessRegistrationSchema = plusBusinessRegistrationSkippableObjectSchema.superRefine((values, ctx) => {
+  crossFieldRefine(values as z.infer<typeof plusBusinessRegistrationObjectSchema>, ctx);
+  const skipped = new Set(values.skippedSteps ?? []);
+  if (!skipped.has(2)) {
+    if (!values.coverImage) ctx.addIssue({ code: "custom", path: ["coverImage"], message: "יש להעלות תמונה ראשית" });
+    if (values.shortDescription.length < 1) ctx.addIssue({ code: "custom", path: ["shortDescription"], message: "יש להזין תיאור קצר" });
+    if (values.fullDescription.length < 100) ctx.addIssue({ code: "custom", path: ["fullDescription"], message: "התיאור המלא קצר מדי — לפחות 100 תווים" });
+  } else if (values.fullDescription.length > 0 && values.fullDescription.length < 100) {
+    // A skipped step may be left empty, but a half-written description is still refused.
+    ctx.addIssue({ code: "custom", path: ["fullDescription"], message: "התיאור המלא קצר מדי — לפחות 100 תווים" });
+  }
+  if (!skipped.has(3) && values.services.length < 1) ctx.addIssue({ code: "custom", path: ["services"], message: "יש להוסיף לפחות שירות אחד" });
+  if (!skipped.has(4) && values.openingHours.length !== 7) ctx.addIssue({ code: "custom", path: ["openingHours"], message: "יש להגדיר את כל ימות השבוע" });
+});
 
 export type PlusRegistrationFormValues = z.infer<typeof plusBusinessRegistrationSchema>;
 
