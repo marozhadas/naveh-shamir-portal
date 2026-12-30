@@ -421,11 +421,11 @@ export function PlusRegistrationWizard({ planId, initialBillingInterval = "month
   }
 
   async function handleGalleryUpload(files: FileList) {
-    if (values.gallery.length >= 7) return;
-    const remaining = 7 - values.gallery.length;
+    if (values.gallery.length >= 10) return;
+    const remaining = 10 - values.gallery.length;
     const toUpload = Array.from(files).slice(0, remaining);
     if (files.length > remaining) {
-      setErrors((e) => ({ ...e, gallery: `ניתן להעלות עד 8 תמונות בסך הכול (כולל התמונה הראשית) — הועלו רק ${remaining} התמונות הראשונות שבחרתם.` }));
+      setErrors((e) => ({ ...e, gallery: `ניתן להעלות עד 10 תמונות בגלריה (בנוסף לתמונה הראשית) — הועלו רק ${remaining} התמונות הראשונות שבחרתם.` }));
     } else {
       setErrors((e) => omitKey(e, "gallery"));
     }
@@ -975,7 +975,7 @@ export function PlusRegistrationWizard({ planId, initialBillingInterval = "month
             </div>
 
             <div className={styles.imageUpload}>
-              <label id="gallery-label">גלריית תמונות (עד 8 תמונות כולל התמונה הראשית)</label>
+              <label id="gallery-label">גלריית תמונות (עד 10 תמונות, בנוסף לתמונה הראשית)</label>
               <div className={styles.imagePreviewGrid}>
                 {values.gallery.map((image, index) => (
                   <div key={image.url} className={styles.imagePreview}>
@@ -1000,7 +1000,7 @@ export function PlusRegistrationWizard({ planId, initialBillingInterval = "month
                   </div>
                 ))}
               </div>
-              {values.gallery.length < 7 && (
+              {values.gallery.length < 10 && (
                 <input
                   id="gallery"
                   type="file"

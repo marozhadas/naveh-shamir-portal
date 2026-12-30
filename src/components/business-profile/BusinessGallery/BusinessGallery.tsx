@@ -44,7 +44,7 @@ export function BusinessGallery({ images }: BusinessGalleryProps) {
       <h2 id="gallery-heading" className={styles.heading}>
         גלריה
       </h2>
-      <div className={styles.grid} data-count={sorted.length} data-rows={sorted.length <= 6 ? "2" : sorted.length <= 8 ? "3" : "auto"} data-parity={sorted.length % 2 === 0 ? "even" : "odd"}>
+      <div className={styles.grid} data-count={sorted.length} data-rows={sorted.length <= 6 ? "2" : sorted.length <= 10 ? "3" : "auto"} data-parity={sorted.length % 2 === 0 ? "even" : "odd"}>
         {sorted.map((image, index) => (
           <button
             key={image.id}

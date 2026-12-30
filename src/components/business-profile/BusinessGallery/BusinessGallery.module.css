@@ -28,7 +28,7 @@
   aspect-ratio: 4 / 3;
 }
 
-/* more than 8 tiles (not offered to owners, but never break): plain square tiles */
+/* more than 10 tiles (not offered to owners, but never break): plain square tiles */
 .grid[data-rows="auto"] .thumb {
   aspect-ratio: 1 / 1;
 }
@@ -229,6 +229,21 @@
   }
 
   .grid[data-count="8"] .thumb:nth-child(2) {
+    grid-column: span 2;
+    grid-row: span 1;
+  }
+
+  /* 9 tiles in 4x3 = 12 cells: three wide tiles (1st, 6th, 7th) + six squares */
+  .grid[data-count="9"] .thumb:nth-child(1),
+  .grid[data-count="9"] .thumb:nth-child(6),
+  .grid[data-count="9"] .thumb:nth-child(7) {
+    grid-column: span 2;
+    grid-row: span 1;
+  }
+
+  /* 10 tiles in 4x3 = 12 cells: two wide tiles (1st, 8th) + eight squares */
+  .grid[data-count="10"] .thumb:nth-child(1),
+  .grid[data-count="10"] .thumb:nth-child(8) {
     grid-column: span 2;
     grid-row: span 1;
   }
