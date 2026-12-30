@@ -14,7 +14,7 @@ import { readResendConfig, sendWithResend, type ResendResult } from "./resend-tr
  * means "everyone", and a set list still restricts. A recipient that is not allowed is "skipped" (never "failed"): nothing was sent and nothing is held against the notice.
  */
 
-export type TransactionalMessage = { to: string; subject: string; text: string; idempotencyKey?: string };
+export type TransactionalMessage = { to: string; subject: string; text: string; html?: string; idempotencyKey?: string };
 /**
  * "uncertain": the provider may have accepted the message (no answer, a server error, an idempotency conflict).
  * "failed": THIS message can never be accepted as it is (a permanent failure) - no automatic repeat.
