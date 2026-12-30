@@ -12,7 +12,7 @@ import { compressImageForUpload } from "@/utils/compress-image-for-upload";
 import styles from "./BusinessContentEditor.module.css";
 
 const CATEGORIES = getVisibleBusinessCategories();
-const MAX_GALLERY = 7;
+const MAX_GALLERY = 10;
 const MAX_SERVICES = 12;
 const MAX_TESTIMONIALS = 10;
 
@@ -154,7 +154,7 @@ export function BusinessContentEditor({
     event.target.value = "";
     if (!file) return;
     if (values.gallery.length >= MAX_GALLERY) {
-      setUploadError("עד 7 תמונות גלריה נוספות (8 בסך הכול כולל התמונה הראשית).");
+      setUploadError("עד 10 תמונות בגלריה (בנוסף לתמונה הראשית).");
       return;
     }
     const url = await uploadImage("gallery", "gallery", file);

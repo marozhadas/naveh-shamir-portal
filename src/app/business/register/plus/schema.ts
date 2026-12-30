@@ -120,7 +120,7 @@ export const plusBusinessRegistrationObjectSchema = z.object({
   serviceArea: z.string().trim().max(200).optional(),
 
   coverImage: mediaSchema,
-  gallery: z.array(gallerySchema).max(7, "עד 7 תמונות גלריה נוספות (8 בסך הכול כולל התמונה הראשית)"),
+  gallery: z.array(gallerySchema).max(10, "עד 10 תמונות בגלריה (בנוסף לתמונה הראשית)"),
 
   services: z.array(serviceSchema).min(1, "יש להוסיף לפחות שירות אחד").max(12, "עד 12 שירותים"),
   // No minimum — testimonials are optional marketing content, unlike services.

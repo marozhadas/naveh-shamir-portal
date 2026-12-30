@@ -107,10 +107,16 @@ describe("plusBusinessRegistrationSchema", () => {
     expect(result.success).toBe(false);
   });
 
-  it("rejects more than 7 gallery images (8 total including cover)", () => {
-    const gallery = Array.from({ length: 8 }, (_, i) => ({ url: `https://example.com/${i}.jpg`, alt: "", order: i }));
+  it("rejects more than 10 gallery images (in addition to the cover)", () => {
+    const gallery = Array.from({ length: 11 }, (_, i) => ({ url: `https://example.com/${i}.jpg`, alt: "", order: i }));
     const result = plusBusinessRegistrationSchema.safeParse(makeValidInput({ gallery }));
     expect(result.success).toBe(false);
+  });
+
+  it("accepts exactly 10 gallery images", () => {
+    const gallery = Array.from({ length: 10 }, (_, i) => ({ url: `https://example.com/${i}.jpg`, alt: "", order: i }));
+    const result = plusBusinessRegistrationSchema.safeParse(makeValidInput({ gallery }));
+    expect(result.success).toBe(true);
   });
 
   it("rejects an invalid phone number", () => {
