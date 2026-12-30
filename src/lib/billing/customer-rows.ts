@@ -1,4 +1,5 @@
 import type { SubscriptionStatus } from "@/types/subscription";
+import { TRIAL_NOTICE_KINDS } from "@/domain/billing/trial-notices";
 import type { CancelRequest, ConfirmationResult, CancelResult, NoticeKind, PendingNotice, ReplaceCardRequest, ResumeContext } from "./customer-store";
 
 /**
@@ -55,7 +56,8 @@ export function mapCancelResult(row: Row | undefined): CancelResult {
   return { canceled: row.canceled === true, refusedReason: text(row.refused_reason), openAttemptRemains: row.open_attempt_remains === true };
 }
 
-const NOTICE_KINDS: NoticeKind[] = ["charge_failed", "grace_ended", "subscription_canceled"];
+// Every kind the database can hand out. The trial kinds MUST be here: a missing one makes the claim fail AFTER the database has already marked the notice 'sending', and it then waits there for nothing.
+const NOTICE_KINDS: NoticeKind[] = ["charge_failed", "grace_ended", "subscription_canceled", ...TRIAL_NOTICE_KINDS];
 
 export function mapPendingNotice(row: Row): PendingNotice {
   const kind = NOTICE_KINDS.find((candidate) => candidate === row.kind);
