@@ -229,6 +229,8 @@ export function PlusRegistrationWizard({ planId, initialBillingInterval = "month
   const [values, setValues] = useState<WizardValues>(() => createEmptyValues(initialBillingInterval));
   const [errors, setErrors] = useState<WizardErrors>({});
   const [attemptedSteps, setAttemptedSteps] = useState<Set<number>>(new Set());
+  // Steps 2-4 the owner chose to skip (their fields may stay empty). Step 1 and the last step can never be skipped.
+  const [skippedSteps, setSkippedSteps] = useState<Set<number>>(new Set());
   const [draftRestored, setDraftRestored] = useState(false);
   const [uploadingCover, setUploadingCover] = useState(false);
   const [uploadingGallery, setUploadingGallery] = useState(false);
@@ -253,7 +255,8 @@ export function PlusRegistrationWizard({ planId, initialBillingInterval = "month
       }
       const raw = sessionStorage.getItem(draftKey);
       if (!raw) return;
-      const parsed = JSON.parse(raw) as { step: number; values: WizardValues };
+      const parsed = JSON.parse(raw) as { step: number; values: WizardValues; skippedSteps?: number[] };
+      if (Array.isArray(parsed.skippedSteps)) setSkippedSteps(new Set(parsed.skippedSteps.filter((s) => s >= 2 && s <= 4)));
       // A consent is a fresh, explicit act every time — a saved draft never pre-ticks the privacy checkbox.
       setValues((current) => ({ ...current, ...parsed.values, privacyConsent: false, ...(billingIntervalFromUrl ? { billingInterval: initialBillingInterval } : {}) }));
       setStep(Math.min(parsed.step ?? 1, 5));
@@ -268,13 +271,13 @@ export function PlusRegistrationWizard({ planId, initialBillingInterval = "month
     if (step > 5) return; // the payment step has nothing to restore (the business is already saved)
     const timeout = setTimeout(() => {
       try {
-        sessionStorage.setItem(draftKey, JSON.stringify({ step, values }));
+        sessionStorage.setItem(draftKey, JSON.stringify({ step, values, skippedSteps: [...skippedSteps] }));
       } catch {
         // Storage full/unavailable — a convenience feature, not worth surfacing an error for.
       }
     }, 500);
     return () => clearTimeout(timeout);
-  }, [step, values, draftKey]);
+  }, [step, values, skippedSteps, draftKey]);
 
   // The summary card (RegistrationFlow) mirrors the interval that is actually going to be submitted.
   useEffect(() => {
@@ -360,6 +363,22 @@ export function PlusRegistrationWizard({ planId, initialBillingInterval = "month
       if (firstId) focusAndReveal(firstId);
       return;
     }
+    // The step was filled in and passed validation: it is no longer a skipped step.
+    setSkippedSteps((current) => {
+      if (!current.has(step)) return current;
+      const next = new Set(current);
+      next.delete(step);
+      return next;
+    });
+    setStep((s) => Math.min(5, s + 1));
+    focusAndReveal("wizard-step-heading");
+  }
+
+  /** Steps 2-4 only: moves on without validating and without sending this step's data. Whatever was typed stays in the form in case the owner comes back. */
+  function skipStep() {
+    if (step < 2 || step > 4) return;
+    setSkippedSteps((current) => new Set(current).add(step));
+    setErrors((current) => stripStepErrors(current, step, STEP_KEYS[step] ?? []));
     setStep((s) => Math.min(5, s + 1));
     focusAndReveal("wizard-step-heading");
   }
@@ -517,11 +536,12 @@ export function PlusRegistrationWizard({ planId, initialBillingInterval = "month
     // original bug: previously only the current (5th) step was validated here, so an invalid field
     // left behind in an earlier step surfaced only as a generic, un-locatable server error.
     setAttemptedSteps(new Set([1, 2, 3, 4, 5]));
+    // A skipped step is not validated (and its data is not sent, see below); step 1 and 5 always are.
     const allErrors: WizardErrors = {
       ...computeStepErrors(1, values),
-      ...computeStepErrors(2, values),
-      ...computeStepErrors(3, values),
-      ...computeStepErrors(4, values),
+      ...(skippedSteps.has(2) ? {} : computeStepErrors(2, values)),
+      ...(skippedSteps.has(3) ? {} : computeStepErrors(3, values)),
+      ...(skippedSteps.has(4) ? {} : computeStepErrors(4, values)),
       ...computeStepErrors(5, values),
     };
     setErrors(allErrors);
@@ -541,6 +561,9 @@ export function PlusRegistrationWizard({ planId, initialBillingInterval = "month
     setSubmitting(true);
     setSubmitError(null);
 
+    const skip2 = skippedSteps.has(2);
+    const skip3 = skippedSteps.has(3);
+    const skip4 = skippedSteps.has(4);
     const input: PlusBusinessRegistrationInput = {
       registrationId: registrationIdRef.current,
       planId,
@@ -551,39 +574,47 @@ export function PlusRegistrationWizard({ planId, initialBillingInterval = "month
       contactName: values.contactName.trim(),
       contactPhone: values.contactPhone.trim(),
       contactEmail: values.contactEmail.trim(),
-      publicPhone: effectivePublicPhone.trim(),
-      publicWhatsapp: effectivePublicWhatsapp.trim(),
-      publicEmail: values.publicEmail.trim(),
-      shortDescription: values.shortDescription.trim(),
-      fullDescription: values.fullDescription.trim(),
+      // A skipped step sends none of its data (what was typed stays in the form only); the public phone still falls back to the contact phone.
+      skippedSteps: [...skippedSteps].sort(),
+      publicPhone: (skip4 ? values.contactPhone : effectivePublicPhone).trim(),
+      publicWhatsapp: skip4 ? "" : effectivePublicWhatsapp.trim(),
+      publicEmail: skip4 ? "" : values.publicEmail.trim(),
+      shortDescription: skip2 ? "" : values.shortDescription.trim(),
+      fullDescription: skip2 ? "" : values.fullDescription.trim(),
       addressType: values.addressType,
       address: values.address.trim(),
       serviceArea: values.serviceArea.trim(),
-      coverImage: values.coverImage,
-      gallery: values.gallery.map((image, index) => ({ ...image, order: index })),
-      services: values.services
-        .filter((s) => s.title.trim())
-        .map((s) => ({
-          title: s.title.trim(),
-          description: s.description.trim() || undefined,
-          priceLabel: s.priceLabel.trim() || undefined,
-        })),
-      testimonials: values.testimonials
-        .filter((t) => t.authorName.trim() && t.text.trim())
-        .map((t) => ({
-          authorName: t.authorName.trim(),
-          text: t.text.trim(),
-          roleOrContext: t.roleOrContext.trim() || undefined,
-        })),
-      openingHours: WEEKDAYS.map((day) => ({ day, closed: values.openingHours[day].closed, intervals: values.openingHours[day].intervals })),
-      websiteUrl: values.websiteUrl.trim(),
-      socialLinks: {
-        instagramUrl: values.instagramUrl.trim() || undefined,
-        facebookUrl: values.facebookUrl.trim() || undefined,
-        tiktokUrl: values.tiktokUrl.trim() || undefined,
-      },
+      coverImage: skip2 ? null : values.coverImage,
+      gallery: skip2 ? [] : values.gallery.map((image, index) => ({ ...image, order: index })),
+      services: skip3
+        ? []
+        : values.services
+            .filter((s) => s.title.trim())
+            .map((s) => ({
+              title: s.title.trim(),
+              description: s.description.trim() || undefined,
+              priceLabel: s.priceLabel.trim() || undefined,
+            })),
+      testimonials: skip3
+        ? []
+        : values.testimonials
+            .filter((t) => t.authorName.trim() && t.text.trim())
+            .map((t) => ({
+              authorName: t.authorName.trim(),
+              text: t.text.trim(),
+              roleOrContext: t.roleOrContext.trim() || undefined,
+            })),
+      openingHours: skip4 ? [] : WEEKDAYS.map((day) => ({ day, closed: values.openingHours[day].closed, intervals: values.openingHours[day].intervals })),
+      websiteUrl: skip4 ? "" : values.websiteUrl.trim(),
+      socialLinks: skip4
+        ? {}
+        : {
+            instagramUrl: values.instagramUrl.trim() || undefined,
+            facebookUrl: values.facebookUrl.trim() || undefined,
+            tiktokUrl: values.tiktokUrl.trim() || undefined,
+          },
       promotion:
-        values.promotionEnabled && values.promotionTitle.trim()
+        !skip4 && values.promotionEnabled && values.promotionTitle.trim()
           ? { title: values.promotionTitle.trim(), description: values.promotionDescription.trim() || undefined, validUntil: values.promotionValidUntil || undefined }
           : null,
       publicationConsent: values.publicationConsent,
@@ -1444,6 +1475,7 @@ export function PlusRegistrationWizard({ planId, initialBillingInterval = "month
             errors={errors}
             onEdit={goToStep}
             onChangeConsent={update}
+            skippedSteps={skippedSteps}
             paymentEnabled={paymentEnabled}
           />
         )}
@@ -1468,6 +1500,15 @@ export function PlusRegistrationWizard({ planId, initialBillingInterval = "month
               }}
             />
           </>
+        )}
+
+        {step >= 2 && step <= 4 && (
+          <div className={styles.skipBar}>
+            <p className={styles.skipText}>אין לכם זמן עכשיו? אפשר לדלג על השלב ולהשלים אותו אחר כך מהאזור האישי.</p>
+            <Button variant="accent" type="button" onClick={skipStep}>
+              דילוג על השלב ›
+            </Button>
+          </div>
         )}
 
         {step < 6 && (
@@ -1507,11 +1548,14 @@ type ReviewStepProps = {
   errors: WizardErrors;
   onEdit: (step: number) => void;
   onChangeConsent: <K extends keyof WizardValues>(key: K, value: WizardValues[K]) => void;
+  /** Steps 2-4 the owner skipped: their section shows a short note instead of (unsent) content. */
+  skippedSteps: Set<number>;
   /** True when step 6 (card entry) follows: the card is only saved; the trial starts after the admin approves the business. */
   paymentEnabled: boolean;
 };
 
-function ReviewStep({ values, planId, errors, onEdit, onChangeConsent, paymentEnabled }: ReviewStepProps) {
+function ReviewStep({ values, planId, errors, onEdit, onChangeConsent, skippedSteps, paymentEnabled }: ReviewStepProps) {
+  const skippedNote = <p className={styles.reviewLabel}>דילגתם על השלב הזה. אפשר להשלים אותו אחר כך מהאזור האישי, או ללחוץ על עריכה.</p>;
   const categoryLabels = useMemo(
     () => CATEGORIES.filter((c) => values.categoryIds.includes(c.id)).map((c) => c.label).join(", "),
     [values.categoryIds],
@@ -1551,14 +1595,20 @@ function ReviewStep({ values, planId, errors, onEdit, onChangeConsent, paymentEn
             עריכה
           </Button>
         </div>
-        {values.coverImage && (
-          <div className={styles.imagePreview}>
-            <img src={values.coverImage.url} alt={values.coverImage.alt} />
-          </div>
+        {skippedSteps.has(2) ? (
+          skippedNote
+        ) : (
+          <>
+            {values.coverImage && (
+              <div className={styles.imagePreview}>
+                <img src={values.coverImage.url} alt={values.coverImage.alt} />
+              </div>
+            )}
+            <p className={styles.reviewValue}>{values.shortDescription}</p>
+            <p className={styles.reviewValue}>{values.fullDescription}</p>
+            <p className={styles.reviewLabel}>{values.gallery.length} תמונות בגלריה</p>
+          </>
         )}
-        <p className={styles.reviewValue}>{values.shortDescription}</p>
-        <p className={styles.reviewValue}>{values.fullDescription}</p>
-        <p className={styles.reviewLabel}>{values.gallery.length} תמונות בגלריה</p>
       </div>
 
       <div className={styles.reviewSection}>
@@ -1568,13 +1618,14 @@ function ReviewStep({ values, planId, errors, onEdit, onChangeConsent, paymentEn
             עריכה
           </Button>
         </div>
-        {realServices.map((s) => (
+        {skippedSteps.has(3) && skippedNote}
+        {!skippedSteps.has(3) && realServices.map((s) => (
           <p key={s.title} className={styles.reviewValue}>
             {s.title}
             {s.priceLabel ? ` — ${s.priceLabel}` : ""}
           </p>
         ))}
-        {realTestimonials.length > 0 && (
+        {!skippedSteps.has(3) && realTestimonials.length > 0 && (
           <>
             <p className={styles.reviewLabel}>המלצות ({realTestimonials.length})</p>
             {realTestimonials.map((t) => (
@@ -1593,10 +1644,11 @@ function ReviewStep({ values, planId, errors, onEdit, onChangeConsent, paymentEn
             עריכה
           </Button>
         </div>
+        {skippedSteps.has(4) && skippedNote}
         <p className={styles.reviewValue} dir="ltr">
-          {values.publicPhone || values.contactPhone}
+          {skippedSteps.has(4) ? values.contactPhone : values.publicPhone || values.contactPhone}
         </p>
-        {values.promotionEnabled && values.promotionTitle && <p className={styles.reviewValue}>מבצע: {values.promotionTitle}</p>}
+        {!skippedSteps.has(4) && values.promotionEnabled && values.promotionTitle && <p className={styles.reviewValue}>מבצע: {values.promotionTitle}</p>}
       </div>
 
       <div className={styles.reviewSection}>
