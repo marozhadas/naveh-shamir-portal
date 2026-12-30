@@ -109,13 +109,27 @@ describe("handleBillingRun - authorisation comes first and every refusal looks l
 });
 
 describe("handleBillingRun - an authorised call", () => {
-  it("answers 503 and charges nothing when the provider is not configured (null or thrown)", async () => {
+  it("without a configured provider (null or thrown) it charges and reconciles nothing, says so, and still delivers the notices", async () => {
     for (const opts of [{ provider: null }, { providerThrows: true }]) {
       const { deps, log } = makeDeps(opts);
+      let noticesBuilt = 0;
+      deps.getNotices = () => {
+        noticesBuilt += 1;
+        return {
+          store: { enqueueDueNotices: async () => 0, claimPendingNotices: async () => [], finishNotice: async () => {} } as never,
+          send: async () => ({ status: "sent" as const }),
+          resolveEmail: async () => null,
+          siteOrigin: "https://example.test",
+        };
+      };
       const response = await handleBillingRun(post(SECRET), deps);
-      expect(response.status).toBe(503);
-      expect(await response.json()).toEqual({ ok: false, reason: "provider-not-configured" });
-      expect(log).not.toContain("getStore");
+      expect(response.status).toBe(200);
+      const body = await response.json();
+      expect(body.ok).toBe(true);
+      expect(body.chargingSkipped).toBe("provider-not-configured");
+      expect(body.notices).toMatchObject({ claimed: 0, sent: 0 });
+      expect(noticesBuilt).toBe(1);
+      for (const touched of ["getStore", "claim", "listCandidates", "listOpenAttempts", "sweepStaleClaims"]) expect(log).not.toContain(touched);
     }
   });
 
