@@ -370,6 +370,7 @@ export function PlusRegistrationWizard({ planId, initialBillingInterval = "month
       next.delete(step);
       return next;
     });
+    if (step + 1 === 4) prefillPublicContact();
     setStep((s) => Math.min(5, s + 1));
     focusAndReveal("wizard-step-heading");
   }
@@ -379,11 +380,23 @@ export function PlusRegistrationWizard({ planId, initialBillingInterval = "month
     if (step < 2 || step > 4) return;
     setSkippedSteps((current) => new Set(current).add(step));
     setErrors((current) => stripStepErrors(current, step, STEP_KEYS[step] ?? []));
+    if (step + 1 === 4) prefillPublicContact();
     setStep((s) => Math.min(5, s + 1));
     focusAndReveal("wizard-step-heading");
   }
 
+  // Step 4 asks for the public phone/email; the owner already gave a phone and email in step 1,
+  // so start from those (only where still empty) instead of making them type them again.
+  function prefillPublicContact() {
+    setValues((current) => ({
+      ...current,
+      publicPhone: current.publicPhone.trim() ? current.publicPhone : current.contactPhone,
+      publicEmail: current.publicEmail.trim() ? current.publicEmail : current.contactEmail,
+    }));
+  }
+
   function goToStep(target: number) {
+    if (target === 4) prefillPublicContact();
     setStep(target);
     focusAndReveal("wizard-step-heading");
   }
@@ -1348,7 +1361,7 @@ export function PlusRegistrationWizard({ planId, initialBillingInterval = "month
             </div>
 
             <div className={`${styles.field} ${errors.publicEmail ? styles.fieldInvalid : ""}`}>
-              <label htmlFor="publicEmail">אימייל עסקי (אופציונלי להצגה באתר)</label>
+              <label htmlFor="publicEmail">אימייל עסקי (אופציונלי להצגה באתר; אפשר למחוק כדי לא להציג)</label>
               <input
                 id="publicEmail"
                 type="email"
