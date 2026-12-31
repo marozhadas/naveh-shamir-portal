@@ -14,8 +14,8 @@ describe("what the admin reads about a saved card", () => {
     expect(text).not.toMatch(/PayMe|XXXX/);
   });
 
-  it("SUMIT with the pilot offer says 90 days", () => {
-    expect(describeSavedPaymentMethod(sumit, "pending", "pilot_2026")).toContain("90 ימים");
+  it("SUMIT with the pilot offer says 60 days", () => {
+    expect(describeSavedPaymentMethod(sumit, "pending", "pilot_2026")).toContain("60 ימים");
   });
 
   it("SUMIT, approved: a card kept at SUMIT, no charge, billing not connected - and it never promises a charge", () => {

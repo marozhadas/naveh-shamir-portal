@@ -2,7 +2,7 @@
 
 import { destroyAdminSession, getAdminId, isAdminAuthenticated } from "@/lib/admin-session";
 import { countOpenNotifications, listRecentNotifications, markNotificationRead } from "@/lib/admin/notifications";
-import { countPendingRegistrations } from "@/lib/admin/business-registrations";
+import { countNewRegistrations } from "@/lib/admin/business-registrations";
 import { recordAuditLog } from "@/lib/admin/audit-log";
 import { redirect } from "next/navigation";
 import type { AdminNotificationWithReadState } from "@/types/admin-notification";
@@ -23,7 +23,7 @@ export async function adminLogoutAction(): Promise<void> {
 
 export type NotificationSnapshot = {
   openNotificationsCount: number;
-  pendingBusinessesCount: number;
+  newBusinessesCount: number;
   recentNotifications: AdminNotificationWithReadState[];
 };
 
@@ -31,12 +31,12 @@ export type NotificationSnapshot = {
 export async function getNotificationSnapshotAction(): Promise<NotificationSnapshot> {
   if (!(await isAdminAuthenticated())) throw new Error("Not authenticated.");
   const adminId = getAdminId();
-  const [openNotificationsCount, pendingBusinessesCount, recentNotifications] = await Promise.all([
+  const [openNotificationsCount, newBusinessesCount, recentNotifications] = await Promise.all([
     countOpenNotifications(),
-    countPendingRegistrations(),
+    countNewRegistrations(),
     listRecentNotifications(adminId, 5),
   ]);
-  return { openNotificationsCount, pendingBusinessesCount, recentNotifications };
+  return { openNotificationsCount, newBusinessesCount, recentNotifications };
 }
 
 export async function markNotificationReadAction(notificationId: string): Promise<void> {

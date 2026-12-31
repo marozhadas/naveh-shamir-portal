@@ -161,3 +161,39 @@
 .cardActions {
   flex-shrink: 0;
 }
+
+.pilot {
+  display: flex;
+  flex-shrink: 0;
+  flex-direction: column;
+  gap: var(--space-1, 4px);
+  font-size: var(--fs-caption);
+}
+
+.pilotLabel {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 32px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.pilotMessage {
+  color: var(--color-text-secondary);
+  max-width: 220px;
+}
+
+.pilotError {
+  color: var(--color-danger);
+}
+
+.newBadge {
+  margin-inline-start: var(--space-2);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-md);
+  background: var(--color-text-primary, #1a1a1a);
+  color: var(--color-bg-surface, #fff);
+  font-size: var(--fs-caption);
+  font-weight: 600;
+}

@@ -16,13 +16,13 @@ type NavItem = {
 };
 
 type AdminSidebarProps = {
-  pendingBusinessesCount: number;
+  newBusinessesCount: number;
   openNotificationsCount: number;
   mobileOpen: boolean;
   onCloseMobile: () => void;
 };
 
-export function AdminSidebar({ pendingBusinessesCount, openNotificationsCount, mobileOpen, onCloseMobile }: AdminSidebarProps) {
+export function AdminSidebar({ newBusinessesCount, openNotificationsCount, mobileOpen, onCloseMobile }: AdminSidebarProps) {
   const pathname = usePathname();
 
   const navItems: NavItem[] = [
@@ -32,7 +32,7 @@ export function AdminSidebar({ pendingBusinessesCount, openNotificationsCount, m
       href: "/admin/businesses/pending",
       label: "עסקים חדשים",
       icon: <Building2 size={18} aria-hidden="true" />,
-      badge: pendingBusinessesCount,
+      badge: newBusinessesCount,
     },
     { href: "/admin/marketplace", label: "מסירה ומכירה", icon: <Recycle size={18} aria-hidden="true" /> },
     { href: "/admin/events", label: "אירועים", icon: <CalendarDays size={18} aria-hidden="true" /> },
@@ -80,7 +80,7 @@ export function AdminSidebar({ pendingBusinessesCount, openNotificationsCount, m
                 {item.icon}
                 <span className={styles.label}>{item.label}</span>
                 {typeof item.badge === "number" && item.badge > 0 && (
-                  <span className={styles.badge} aria-label={`${item.badge} פתוחים`}>
+                  <span className={styles.badge} aria-label={`${item.badge} חדשים או פתוחים`}>
                     {formatBadgeCount(item.badge)}
                   </span>
                 )}

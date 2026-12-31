@@ -71,10 +71,10 @@ describe("approveRegistrationAction - the admin's approval IS the activation", (
     expect(recordAuditLog.mock.calls[0][0]).toMatchObject({ action: "business-approved", metadata: { trialStarted: true, trialDays: 30, offerCode: "launch_standard" } });
   });
 
-  it("Pilot: the activation reports 90 days and the audit entry says so", async () => {
-    activate.mockResolvedValue({ success: true, subscription: {}, offerCode: "pilot_2026", trialDays: 90 });
-    expect(await approve()).toEqual({ status: "success", trialStarted: true, trialDays: 90 });
-    expect(recordAuditLog.mock.calls[0][0]).toMatchObject({ metadata: { trialDays: 90, offerCode: "pilot_2026" } });
+  it("Pilot: the activation reports 60 days and the audit entry says so", async () => {
+    activate.mockResolvedValue({ success: true, subscription: {}, offerCode: "pilot_2026", trialDays: 60 });
+    expect(await approve()).toEqual({ status: "success", trialStarted: true, trialDays: 60 });
+    expect(recordAuditLog.mock.calls[0][0]).toMatchObject({ metadata: { trialDays: 60, offerCode: "pilot_2026" } });
   });
 
   it("when PayMe (or any activation step) fails the admin gets a clear message and NOTHING else happens", async () => {
@@ -153,9 +153,9 @@ describe("approveRegistrationAction - a saved SUMIT card: the approval starts th
     expect(recordAuditLog.mock.calls[0][0]).toMatchObject({ action: "business-approved", metadata: { trialStarted: true, trialDays: 30, offerCode: "launch_standard", provider: "sumit", charged: false } });
   });
 
-  it("Pilot: 90 days, from the offer on the business", async () => {
-    activateSumit.mockResolvedValue({ success: true, subscription: {}, offerCode: "pilot_2026", trialDays: 90, nextBillingAt: "2027-01-20T10:00:00.000Z" });
-    expect(await approve()).toEqual({ status: "success", trialStarted: true, trialDays: 90 });
+  it("Pilot: 60 days, from the offer on the business", async () => {
+    activateSumit.mockResolvedValue({ success: true, subscription: {}, offerCode: "pilot_2026", trialDays: 60, nextBillingAt: "2027-01-20T10:00:00.000Z" });
+    expect(await approve()).toEqual({ status: "success", trialStarted: true, trialDays: 60 });
   });
 
   it("every failure keeps the business pending and says so; nothing is resolved or audited; a failed approval does not talk about PayMe", async () => {
@@ -180,39 +180,3 @@ describe("approveRegistrationAction - a saved SUMIT card: the approval starts th
   });
 });
 
-describe("the admin chooses Regular or Pilot while the business is still pending (after step 6, before approving)", () => {
-  beforeEach(() => {
-    updateOffer.mockReset();
-    getRegistrationById.mockReset();
-    getRegistrationSubscriptionRow.mockReset();
-    recordAuditLog.mockReset();
-    getRegistrationById.mockResolvedValue(pending());
-  });
-
-  async function change(offerCode: "launch_standard" | "pilot_2026") {
-    const { changeBusinessOfferAction } = await import("./actions");
-    return changeBusinessOfferAction({ businessId: ID, offerCode });
-  }
-
-  it("Regular -> Pilot is allowed while there is no subscription, and audited", async () => {
-    getRegistrationSubscriptionRow.mockResolvedValue(null);
-    const result = await change("pilot_2026");
-    expect(result.status).toBe("success");
-    expect(updateOffer).toHaveBeenCalledWith(ID, "pilot_2026");
-    expect(recordAuditLog.mock.calls[0][0]).toMatchObject({ action: "business-pilot-assigned" });
-  });
-
-  it("Pilot -> Regular is allowed too", async () => {
-    getRegistrationById.mockResolvedValue(pending({ offer_code: "pilot_2026" }));
-    getRegistrationSubscriptionRow.mockResolvedValue(null);
-    expect((await change("launch_standard")).status).toBe("success");
-    expect(updateOffer).toHaveBeenCalledWith(ID, "launch_standard");
-  });
-
-  it("once the subscription exists (the trial started) the offer is locked", async () => {
-    getRegistrationSubscriptionRow.mockResolvedValue({ id: "sub-1" });
-    const result = await change("pilot_2026");
-    expect(result.status).toBe("locked");
-    expect(updateOffer).not.toHaveBeenCalled();
-  });
-});

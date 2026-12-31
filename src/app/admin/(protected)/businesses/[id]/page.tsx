@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/Button";
 import { ApproveRejectPanel } from "./ApproveRejectPanel";
 import { DeleteBusinessButton } from "./DeleteBusinessButton";
 import { BusinessPlanControl } from "./BusinessPlanControl";
-import { BusinessOfferControl } from "./BusinessOfferControl";
+import { PilotCheckbox } from "../PilotCheckbox";
 import { BillingTestSection } from "./BillingTestSection";
 import { getSavedPaymentMethodInfo } from "@/repositories/supabase-subscription-service";
 import { describeSavedPaymentMethod, REJECT_APPROVED_BUSINESS_EXPLANATION } from "@/lib/admin/describe-saved-payment-method";
@@ -143,17 +143,12 @@ export default async function AdminBusinessDetailPage({ params }: BusinessDetail
         currentActivePlanId={toBusinessPlanId(registration.active_plan_id)}
       />
 
-      {registration.plan_tier !== "free" && (
-        <BusinessOfferControl
-          businessId={registration.id}
-          currentOfferCode={registration.offer_code}
-          frozenTrial={
-            subscriptionRow
-              ? { offerCode: subscriptionRow.offer_code, trialDays: subscriptionRow.trial_days, trialStartedAt: subscriptionRow.trial_started_at, trialEndsAt: subscriptionRow.trial_ends_at }
-              : null
-          }
-        />
-      )}
+      <section className={styles.section} aria-labelledby="pilot-heading">
+        <h2 id="pilot-heading" className={styles.sectionTitle}>
+          פיילוט
+        </h2>
+        <PilotCheckbox businessId={registration.id} businessName={registration.business_name} checked={registration.offer_code === "pilot_2026"} />
+      </section>
 
       {registration.plan_tier !== "free" && (
         <BillingTestSection businessId={registration.id} enabled={registration.billing_test_enabled === true} hasPayMeSubscription={subscriptionRow?.payment_provider === "payme"} />

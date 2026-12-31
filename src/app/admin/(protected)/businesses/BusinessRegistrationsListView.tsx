@@ -4,6 +4,8 @@ import { Button } from "@/components/ui/Button";
 import { getCategoryLabel } from "@/data/business-categories";
 import { formatNotificationDateTime } from "@/utils/admin-notification-format";
 import { SUBSCRIPTION_STATUS_LABEL } from "@/lib/admin/subscription-summary";
+import { PilotCheckbox } from "./PilotCheckbox";
+import { isNewBusiness } from "@/utils/is-new-business";
 import { DeleteBusinessButton } from "./[id]/DeleteBusinessButton";
 import { isValidBusinessSlug } from "@/utils/business-slug";
 import type { AdminSubscriptionSummary } from "@/lib/admin/subscription-summary";
@@ -35,6 +37,8 @@ export function BusinessRegistrationsListView({ rows, emptyMessage }: BusinessRe
     return <p className={styles.empty}>{emptyMessage}</p>;
   }
 
+  const now = new Date();
+
   return (
     <ul className={styles.list}>
       {rows.map(({ registration, summary }) => (
@@ -50,7 +54,10 @@ export function BusinessRegistrationsListView({ rows, emptyMessage }: BusinessRe
               )}
             </div>
             <div className={styles.cardInfo}>
-              <span className={styles.businessName}>{registration.business_name}</span>
+              <span className={styles.businessName}>
+                {registration.business_name}
+                {isNewBusiness(registration.created_at, now) && <span className={styles.newBadge}>חדש</span>}
+              </span>
               <span className={styles.meta}>
                 {getCategoryLabel(registration.category_id) ?? registration.category_id} · {registration.contact_name} · נשלח{" "}
                 {formatNotificationDateTime(registration.created_at)}
@@ -68,6 +75,7 @@ export function BusinessRegistrationsListView({ rows, emptyMessage }: BusinessRe
           {registration.plan_tier !== "free" && !isValidBusinessSlug(registration.slug) && (
             <span className={`${styles.tierBadge} ${styles.missingSlugBadge}`}>חסרה כתובת URL</span>
           )}
+          <PilotCheckbox businessId={registration.id} businessName={registration.business_name} checked={registration.offer_code === "pilot_2026"} />
           <div className={styles.cardActions}>
             <Button href={`/admin/businesses/${registration.id}`} variant="secondary" size="compact">
               {registration.status === "pending" ? "לבדיקה" : "צפייה"}

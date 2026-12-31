@@ -23,7 +23,7 @@ export type SubscriptionOffer = {
 
 export const SUBSCRIPTION_OFFERS: Record<OfferCode, SubscriptionOffer> = {
   launch_standard: { code: "launch_standard", groupLabel: "רגיל", trialDays: 14, trialLabel: "14 ימי ניסיון" },
-  pilot_2026: { code: "pilot_2026", groupLabel: "פיילוט", trialDays: 90, trialLabel: "90 ימי ניסיון — הטבת פיילוט" },
+  pilot_2026: { code: "pilot_2026", groupLabel: "פיילוט", trialDays: 60, trialLabel: "חודשיים מתנה — הטבת פיילוט" },
 };
 
 export const OFFER_CODES = Object.keys(SUBSCRIPTION_OFFERS) as OfferCode[];

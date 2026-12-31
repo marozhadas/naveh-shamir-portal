@@ -19,17 +19,17 @@ describe("buildSubscriptionPlan - what the PayMe subscription is created from (s
     expect(result.plan.subStartDate).toMatch(/^\d{2}\/\d{2}\/\d{4}$/);
   });
 
-  it("pilot offer: 90 trial days and sub_start_date 90 days ahead", () => {
+  it("pilot offer: 60 trial days and sub_start_date 60 days ahead", () => {
     const result = build({ offer_code: "pilot_2026" });
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.plan.offerCode).toBe("pilot_2026");
-    expect(result.plan.trialDays).toBe(90);
-    expect(result.plan.subStartDate).toBe("06/01/2027");
+    expect(result.plan.trialDays).toBe(60);
+    expect(result.plan.subStartDate).toBe("07/12/2026");
   });
 
   it("the trial end instant matches the trial days (the same offer snapshot)", () => {
-    for (const [offer, days] of [["launch_standard", 14], ["pilot_2026", 90]] as const) {
+    for (const [offer, days] of [["launch_standard", 14], ["pilot_2026", 60]] as const) {
       const result = build({ offer_code: offer });
       if (!result.ok) throw new Error("expected ok");
       expect(new Date(result.plan.trialEndsAt).getTime() - new Date(result.plan.trialStartedAt).getTime()).toBe(days * 24 * 60 * 60 * 1000);
