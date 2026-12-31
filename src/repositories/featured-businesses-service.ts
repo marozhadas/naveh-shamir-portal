@@ -11,14 +11,11 @@ import { toBusinessId } from "@/utils/business-id";
 const MAX_CANDIDATES = 60;
 
 /**
- * The homepage's business section. Since the 2026-12-02 business model it is NOT an admin pick any
- * more: every PAYING Premium business is shown automatically (getBusinessListingAccess → isPromoted),
- * a Premium in its free trial is not, and when there are more than `limit` the order rotates daily
- * (pickHomepagePromoted). The name is kept so the homepage itself needs no change.
+ * The homepage's business section: every PAYING Premium business (getBusinessListingAccess → isPromoted), plus the
+ * businesses the admin ticked "show on the homepage" (business_registrations.featured) in the places that are left.
  *
- * Candidates are approved businesses whose live plan is Premium (RLS already restricts the anon
- * client to approved rows); whether each one is PAYING is decided from its subscription, read server
- * side. Never throws — an unreachable Supabase just means the section renders its empty state.
+ * Candidates are approved businesses that are Premium or ticked (RLS already restricts the anon client to approved rows).
+ * Never throws — an unreachable Supabase just means the section renders its empty state.
  */
 export async function getFeaturedApprovedBusinesses(limit = 4): Promise<PublicBusinessRow[]> {
   try {
@@ -27,7 +24,7 @@ export async function getFeaturedApprovedBusinesses(limit = 4): Promise<PublicBu
       .from("public_business_listings")
       .select(PUBLIC_BUSINESS_COLUMNS)
       .eq("status", "approved")
-      .eq("active_plan_id", "premium")
+      .or("active_plan_id.eq.premium,featured.eq.true")
       .order("id", { ascending: true })
       .limit(MAX_CANDIDATES);
     if (error) {
@@ -38,7 +35,7 @@ export async function getFeaturedApprovedBusinesses(limit = 4): Promise<PublicBu
     const now = new Date();
     const accessByBusinessId = await getListingAccessByBusinessId(rows.map(mapRegistrationToBusiness), subscriptionRepository, now);
     const picked = pickHomepagePromoted(
-      rows.map((row) => ({ businessId: toBusinessId(row.id), row })),
+      rows.map((row) => ({ businessId: toBusinessId(row.id), featured: row.featured, row })),
       accessByBusinessId,
       now,
       limit,

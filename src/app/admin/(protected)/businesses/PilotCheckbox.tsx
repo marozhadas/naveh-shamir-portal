@@ -22,14 +22,14 @@ export function PilotCheckbox({ businessId, businessName, checked }: { businessI
   }
 
   return (
-    <div className={styles.pilot}>
-      <label className={styles.pilotLabel}>
+    <div className={styles.toggle}>
+      <label className={styles.toggleLabel}>
         <input type="checkbox" checked={checked} disabled={isPending} onChange={(event) => handleChange(event.target.checked)} />
         בפיילוט (חודשיים מתנה)
       </label>
-      {isPending && <span role="status" className={styles.pilotMessage}>שומר…</span>}
+      {isPending && <span role="status" className={styles.toggleMessage}>שומר…</span>}
       {message && (
-        <span role={message.ok ? "status" : "alert"} className={`${styles.pilotMessage} ${message.ok ? "" : styles.pilotError}`}>
+        <span role={message.ok ? "status" : "alert"} className={`${styles.toggleMessage} ${message.ok ? "" : styles.toggleError}`}>
           {message.text}
         </span>
       )}

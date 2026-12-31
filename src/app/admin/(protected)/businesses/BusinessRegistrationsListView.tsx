@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/Button";
 import { getCategoryLabel } from "@/data/business-categories";
 import { formatNotificationDateTime } from "@/utils/admin-notification-format";
 import { SUBSCRIPTION_STATUS_LABEL } from "@/lib/admin/subscription-summary";
+import { FeaturedCheckbox } from "./FeaturedCheckbox";
 import { PilotCheckbox } from "./PilotCheckbox";
 import { isNewBusiness } from "@/utils/is-new-business";
 import { DeleteBusinessButton } from "./[id]/DeleteBusinessButton";
@@ -63,9 +64,10 @@ export function BusinessRegistrationsListView({ rows, emptyMessage }: BusinessRe
                 {formatNotificationDateTime(registration.created_at)}
               </span>
             </div>
+            <span className={styles.statusBadge}>{STATUS_LABEL[registration.status]}</span>
           </div>
-          <span className={styles.statusBadge}>{STATUS_LABEL[registration.status]}</span>
-          <span className={styles.tierBadge}>חבילה נבחרת: {TIER_LABEL[registration.plan_tier === "free" ? "basic" : registration.plan_tier]}</span>
+          <div className={styles.facts}>
+                    <span className={styles.tierBadge}>חבילה נבחרת: {TIER_LABEL[registration.plan_tier === "free" ? "basic" : registration.plan_tier]}</span>
           {registration.status === "approved" && (
             <span className={styles.tierBadge}>
               חבילה פעילה: {TIER_LABEL[summary.access.tier]} · {getSubscriptionLabel(summary)}
@@ -75,7 +77,12 @@ export function BusinessRegistrationsListView({ rows, emptyMessage }: BusinessRe
           {registration.plan_tier !== "free" && !isValidBusinessSlug(registration.slug) && (
             <span className={`${styles.tierBadge} ${styles.missingSlugBadge}`}>חסרה כתובת URL</span>
           )}
-          <PilotCheckbox businessId={registration.id} businessName={registration.business_name} checked={registration.offer_code === "pilot_2026"} />
+          </div>
+          <div className={styles.cardFooter}>
+            <div className={styles.toggles}>
+              <PilotCheckbox businessId={registration.id} businessName={registration.business_name} checked={registration.offer_code === "pilot_2026"} />
+              {registration.status === "approved" && <FeaturedCheckbox businessId={registration.id} checked={registration.featured} />}
+            </div>
           <div className={styles.cardActions}>
             <Button href={`/admin/businesses/${registration.id}`} variant="secondary" size="compact">
               {registration.status === "pending" ? "לבדיקה" : "צפייה"}
@@ -83,7 +90,8 @@ export function BusinessRegistrationsListView({ rows, emptyMessage }: BusinessRe
             <Button href={`/admin/businesses/${registration.id}/edit`} variant="secondary" size="compact">
               עריכה
             </Button>
-            <DeleteBusinessButton registrationId={registration.id} businessName={registration.business_name} />
+            <DeleteBusinessButton registrationId={registration.id} businessName={registration.business_name} size="compact" />
+          </div>
           </div>
         </li>
       ))}

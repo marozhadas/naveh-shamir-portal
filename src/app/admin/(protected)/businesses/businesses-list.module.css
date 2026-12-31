@@ -63,14 +63,12 @@
 
 .card {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-4);
+  flex-direction: column;
+  gap: var(--space-3);
   border: 1px solid var(--color-border-default);
   border-radius: var(--radius-md);
   padding: var(--space-4) var(--space-5);
   background: var(--color-bg-surface);
-  flex-wrap: wrap;
 }
 
 .thumb {
@@ -147,10 +145,8 @@
 }
 
 .tierBadge {
-  flex-shrink: 0;
   font-size: var(--fs-caption);
   color: var(--color-text-secondary);
-  white-space: nowrap;
 }
 
 .missingSlugBadge {
@@ -158,42 +154,74 @@
   font-weight: var(--fw-demibold);
 }
 
-.cardActions {
-  flex-shrink: 0;
-}
-
-.pilot {
+.facts {
   display: flex;
-  flex-shrink: 0;
-  flex-direction: column;
-  gap: var(--space-1, 4px);
-  font-size: var(--fs-caption);
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-5);
 }
 
-.pilotLabel {
+.cardFooter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  border-top: 1px solid var(--color-border-default);
+  padding-top: var(--space-3);
+}
+
+.toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-5);
+}
+
+.cardActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.toggle {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: var(--fs-body-sm);
+}
+
+.toggleLabel {
   display: flex;
   align-items: center;
   gap: var(--space-2);
   min-height: 32px;
-  white-space: nowrap;
   cursor: pointer;
 }
 
-.pilotMessage {
+.toggleMessage {
   color: var(--color-text-secondary);
-  max-width: 220px;
+  font-size: var(--fs-caption);
+  max-width: 240px;
 }
 
-.pilotError {
+.toggleError {
   color: var(--color-danger);
 }
 
 .newBadge {
+  display: inline-block;
   margin-inline-start: var(--space-2);
-  padding: 0 var(--space-2);
-  border-radius: var(--radius-md);
-  background: var(--color-text-primary, #1a1a1a);
-  color: var(--color-bg-surface, #fff);
+  padding: 1px var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--lime-400);
+  color: var(--color-text-primary);
   font-size: var(--fs-caption);
-  font-weight: 600;
+  font-weight: var(--fw-demibold);
+}
+
+.cardMain {
+  flex-wrap: wrap;
+}
+
+.cardMain > .statusBadge {
+  margin-inline-start: auto;
 }

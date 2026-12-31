@@ -11,9 +11,10 @@ type DeleteBusinessButtonProps = {
   businessName: string;
   /** Only needed when deleting takes the admin somewhere the deleted row no longer exists (the detail/edit page) — omit when deleting inline from a list, where a refresh is enough. */
   redirectTo?: string;
+  size?: "compact";
 };
 
-export function DeleteBusinessButton({ registrationId, businessName, redirectTo }: DeleteBusinessButtonProps) {
+export function DeleteBusinessButton({ registrationId, businessName, redirectTo, size }: DeleteBusinessButtonProps) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 
@@ -27,7 +28,7 @@ export function DeleteBusinessButton({ registrationId, businessName, redirectTo 
   }
 
   return (
-    <Button variant="secondary" icon={<Trash2 size={16} aria-hidden="true" />} disabled={isPending} onClick={handleDelete}>
+    <Button variant="secondary" size={size} icon={<Trash2 size={16} aria-hidden="true" />} disabled={isPending} onClick={handleDelete}>
       {isPending ? "מוחק…" : "מחיקת העסק"}
     </Button>
   );

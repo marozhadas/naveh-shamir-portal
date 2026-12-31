@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { getAdminId, isAdminAuthenticated } from "@/lib/admin-session";
 import { isSupabaseAdminConfigured } from "@/lib/supabase/admin-client";
-import { getRegistrationById, setRegistrationPilot } from "@/lib/admin/business-registrations";
+import { getRegistrationById, setRegistrationPilot, updateRegistrationFields } from "@/lib/admin/business-registrations";
 import { recordAuditLog } from "@/lib/admin/audit-log";
 
 const REFUSAL: Record<string, string> = {
@@ -39,5 +39,29 @@ export async function setBusinessPilotAction(businessId: string, pilot: boolean)
   } catch (error) {
     console.error("[setBusinessPilotAction] failed:", error);
     return { ok: false, message: "לא הצלחנו לשמור. ייתכן שעדכון המסד של הפיילוט עוד לא הופעל." };
+  }
+}
+
+/** The manual homepage pick (business_registrations.featured): admin only, and audited. */
+export async function setBusinessFeaturedAction(businessId: string, featured: boolean): Promise<{ ok: boolean; message: string }> {
+  if (!(await isAdminAuthenticated())) throw new Error("Not authenticated.");
+  if (!isSupabaseAdminConfigured()) return { ok: false, message: "Supabase לא מוגדר." };
+  if (typeof businessId !== "string" || !/^[0-9a-f-]{36}$/i.test(businessId) || typeof featured !== "boolean") return { ok: false, message: "קלט לא תקין." };
+
+  try {
+    const registration = await updateRegistrationFields(businessId, { featured });
+    await recordAuditLog({
+      adminId: getAdminId(),
+      action: "business-updated",
+      entityType: "business-registration",
+      entityId: businessId,
+      metadata: { businessName: registration.business_name, featured },
+    });
+    revalidatePath("/");
+    revalidatePath("/admin", "layout");
+    return { ok: true, message: "" };
+  } catch (error) {
+    console.error("[setBusinessFeaturedAction] failed:", error);
+    return { ok: false, message: "לא הצלחנו לשמור." };
   }
 }
