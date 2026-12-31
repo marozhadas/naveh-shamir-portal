@@ -296,7 +296,6 @@ export async function updateBusinessAction(
       website_url: values.websiteUrl || null,
       address: values.address || null,
       service_area: values.serviceArea || null,
-      featured: values.featured,
       verified: values.verified,
       cover_image: imageUrl ? { url: imageUrl, alt: imageAlt || values.businessName } : null,
     });

@@ -11,24 +11,30 @@ export function israelDayNumber(now: Date): number {
   return Math.floor(Date.UTC(year, month - 1, day) / DAY_MS);
 }
 
+function rotateDaily<T>(items: T[], now: Date): T[] {
+  if (items.length === 0) return items;
+  const offset = israelDayNumber(now) % items.length;
+  return [...items.slice(offset), ...items.slice(0, offset)];
+}
+
 /**
- * Pure: which businesses the homepage shows in its business section. Since 2026-12-02 there is no
- * manual "featured" pick — every PAYING Premium business (access.isPromoted) qualifies automatically,
- * and a Premium in its free trial never does. When there are more than `limit`, the list rotates by
- * one place every day (Israel date), so every paying Premium gets its turn on the homepage.
+ * Pure: which businesses the homepage shows in its business section. Every PAYING Premium business (access.isPromoted)
+ * qualifies automatically and comes first; a Premium in its free trial does not. Businesses the admin ticked
+ * ("featured") fill the places that are left. When a group does not fit, it rotates by one place every day (Israel date).
  *
- * `items` must arrive in a stable order (the caller sorts by id), otherwise the daily rotation is not
- * predictable.
+ * `items` must arrive in a stable order (the caller sorts by id), otherwise the daily rotation is not predictable.
  */
-export function pickHomepagePromoted<T extends { businessId: string }>(
+export function pickHomepagePromoted<T extends { businessId: string; featured?: boolean }>(
   items: T[],
   accessByBusinessId: Record<string, BusinessListingAccess>,
   now: Date,
   limit: number,
 ): T[] {
-  const promoted = items.filter((item) => accessByBusinessId[item.businessId]?.isPromoted === true);
-  if (promoted.length <= limit) return promoted;
-  const offset = israelDayNumber(now) % promoted.length;
-  const rotated = [...promoted.slice(offset), ...promoted.slice(0, offset)];
-  return rotated.slice(0, limit);
+  const paying = items.filter((item) => accessByBusinessId[item.businessId]?.isPromoted === true);
+  const manual = items.filter((item) => item.featured === true && !paying.includes(item));
+  const ordered = [
+    ...(paying.length <= limit ? paying : rotateDaily(paying, now)),
+    ...(paying.length + manual.length <= limit ? manual : rotateDaily(manual, now)),
+  ];
+  return ordered.slice(0, limit);
 }

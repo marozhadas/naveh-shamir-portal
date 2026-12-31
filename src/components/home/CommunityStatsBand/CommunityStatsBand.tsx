@@ -15,7 +15,7 @@ type CommunityStatsBandProps = {
 
 /**
  * 2027 redesign: a slanted ink band with big live numbers ("the neighbourhood in numbers"), a giant ghost
- * word behind it and brand triangles — the counter strip idea from the reference site, fed by real data.
+ * word behind it — the counter strip idea from the reference site, fed by real data.
  * Renders nothing when there is no number to show.
  */
 export function CommunityStatsBand({ stats }: CommunityStatsBandProps) {
@@ -26,8 +26,6 @@ export function CommunityStatsBand({ stats }: CommunityStatsBandProps) {
     <section id="numbers" className={styles.band} aria-labelledby="stats-heading">
       <div className={styles.decor} aria-hidden="true">
         <span className={styles.ghost}>השכונה שלנו</span>
-        <span className={`${styles.tri} ${styles.triLime}`} />
-        <span className={`${styles.tri} ${styles.triYellow}`} />
       </div>
       <div className={`${styles.inner} reveal`}>
         <div className={styles.intro}>

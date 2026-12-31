@@ -230,7 +230,7 @@ export function BusinessEditForm({ registration }: BusinessEditFormProps) {
         {/* Since the 2026-12-02 business model there is no manual "featured" pick and no "verified" badge:
             every PAYING Premium business is promoted automatically (getBusinessListingAccess → isPromoted). */}
         <p>
-          אין צורך לסמן ידנית: כל עסק Premium משלם מופיע אוטומטית בעמוד הבית וראשון בעמוד העסקים. עסק בתקופת ניסיון לא מקודם.
+          כל עסק Premium משלם מופיע אוטומטית בעמוד הבית וראשון בעמוד העסקים. להוספה ידנית לנבחרים בעמוד הבית מסמנים ברשימת העסקים.
         </p>
       </section>
 
