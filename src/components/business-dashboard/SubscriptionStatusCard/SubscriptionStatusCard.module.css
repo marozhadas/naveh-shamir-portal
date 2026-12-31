@@ -16,6 +16,10 @@
   border-color: var(--green-100);
 }
 
+.trial {
+  background: var(--slate-100);
+}
+
 .warning {
   background: var(--color-highlight-bg);
   border-color: var(--yellow-300);
