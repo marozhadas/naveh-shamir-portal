@@ -282,3 +282,65 @@ describe.skipIf(!enabled)("run_trial_lifecycle (local Postgres)", () => {
     });
   });
 });
+
+describe.skipIf(!enabled)("set_business_pilot (20261231000000_pilot_group.sql)", () => {
+  const PILOT_SQL = path.join(ROOT, "supabase", "pending-migrations", "20261231000000_pilot_group.sql");
+  const PILOT_DOWN_SQL = path.join(ROOT, "supabase", "pending-migrations", "rollback", "20261231990000_pilot_group.DOWN.sql");
+
+  /** The baseline subset has no offer_code; databases are reused between tests, so apply the migration only when it is not there. */
+  async function applyPilot(db: Isolated) {
+    await db.pool.query("alter table public.business_registrations add column if not exists offer_code text not null default 'launch_standard'");
+    const applied = (await db.pool.query("select to_regprocedure('public.set_business_pilot(uuid,boolean)') is not null as ok")).rows[0].ok;
+    if (!applied) await db.pool.query(read(PILOT_SQL));
+    await db.pool.query("create or replace trigger offer_freeze_test before update of offer_code on public.business_registrations for each row execute function public.prevent_offer_change_after_subscription()");
+  }
+
+  async function seedRecent(db: Isolated, startedDaysAgo: number, status = "trialing") {
+    await applyPilot(db);
+    const seeded = await seedTrial(db, { status, activePlan: status === "expired" ? "basic" : "plus" });
+    await db.pool.query("update public.business_subscriptions set trial_started_at = now() - make_interval(days => $2), trial_ends_at = now() - make_interval(days => $2) + interval '14 days' where id = $1", [seeded.sub, startedDaysAgo]);
+    return seeded;
+  }
+  const mark = async (db: Isolated, reg: string, pilot: boolean) => (await db.pool.query("select public.set_business_pilot($1, $2) as r", [reg, pilot])).rows[0].r as string;
+  const subOf = async (db: Isolated, sub: string) => (await db.pool.query("select *, round(extract(epoch from trial_ends_at - trial_started_at) / 86400) as days from public.business_subscriptions where id = $1", [sub])).rows[0];
+
+  it("extends a running trial to 60 days, moves the reminder, and can be undone", () =>
+    withDb(async (db) => {
+      const { reg, sub } = await seedRecent(db, 11);
+      await run(db, new Date());
+      expect(await kinds(db, sub)).toContain("trial_payment_link");
+      expect(await mark(db, reg, true)).toBe("saved");
+      expect(await subOf(db, sub)).toMatchObject({ offer_code: "pilot_2026", trial_days: 60, days: "60", status: "trialing" });
+      expect((await registrationOf(db, reg)).offer_code).toBe("pilot_2026");
+      expect((await lifecycleOf(db, reg)).payment_link_at).toBeNull();
+      expect((await run(db, new Date())).payment_link).toBe(0);
+      expect((await run(db, new Date(Date.now() + 46 * DAY))).payment_link).toBe(1);
+      expect(await mark(db, reg, true)).toBe("unchanged");
+      expect(await mark(db, reg, false)).toBe("saved");
+      expect(await subOf(db, sub)).toMatchObject({ offer_code: "launch_standard", trial_days: 14, days: "14" });
+      await expect(db.pool.query("update public.business_registrations set offer_code = 'pilot_2026' where id = $1", [reg])).rejects.toThrow(/offer_code cannot be changed/);
+    }));
+
+  it("reopens a trial that just ended, refuses a paying subscription and one older than two months", () =>
+    withDb(async (db) => {
+      const ended = await seedRecent(db, 20, "expired");
+      expect(await mark(db, ended.reg, true)).toBe("reopened");
+      expect((await registrationOf(db, ended.reg)).active_plan_id).toBe("plus");
+      expect((await subOf(db, ended.sub)).status).toBe("trialing");
+      await db.pool.query("update public.business_subscriptions set status = 'active' where id = $1", [ended.sub]);
+      expect(await mark(db, ended.reg, false)).toBe("paying");
+      await db.pool.query("update public.business_subscriptions set status = 'expired', trial_started_at = now() - interval '70 days', trial_ends_at = now() - interval '56 days' where id = $1", [ended.sub]);
+      const old = await seedTrial(db, { status: "expired", activePlan: "basic" });
+      await db.pool.query("update public.business_subscriptions set trial_started_at = now() - interval '70 days', trial_ends_at = now() - interval '56 days' where id = $1", [old.sub]);
+      expect(await mark(db, old.reg, true)).toBe("too-late");
+    }));
+
+  it("only service_role may call it, and DOWN removes it", () =>
+    withDb(async (db) => {
+      await applyPilot(db);
+      const can = async (role: string) => (await db.pool.query("select has_function_privilege($1, 'public.set_business_pilot(uuid,boolean)', 'execute') as ok", [role])).rows[0].ok;
+      expect([await can("anon"), await can("authenticated"), await can("service_role")]).toEqual([false, false, true]);
+      await db.pool.query(read(PILOT_DOWN_SQL));
+      expect((await db.pool.query("select to_regprocedure('public.set_business_pilot(uuid,boolean)') as f")).rows[0].f).toBeNull();
+    }));
+});

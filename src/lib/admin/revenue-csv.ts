@@ -49,7 +49,7 @@ export function subscriptionsToCsv(subscriptions: RevenueSubscription[]): string
       s.priceIls,
       s.isLaunchPrice ? "כן" : "",
       offerOf(s) === "pilot" ? "פיילוט" : "רגיל",
-      s.trialDays ?? (offerOf(s) === "pilot" ? 90 : 30),
+      s.trialDays ?? (offerOf(s) === "pilot" ? 60 : 30),
       SUBSCRIPTION_STATUS_HE[s.status],
       s.trialEndsAt,
       s.nextBillingAt,

@@ -146,11 +146,11 @@ describe("approving a registration with a saved SUMIT card", () => {
     expect(registration()).toMatchObject({ status: "approved", active_plan_id: "plus", reviewed_at: NOW.toISOString(), rejection_reason: null });
   });
 
-  it("the trial length is the existing policy: it comes from the offer on the business (Pilot = 90 days), counted from the approval", async () => {
+  it("the trial length is the existing policy: it comes from the offer on the business (Pilot = 60 days), counted from the approval", async () => {
     registration().offer_code = "pilot_2026";
     const result = await run();
-    expect(result).toMatchObject({ success: true, offerCode: "pilot_2026", trialDays: 90, nextBillingAt: "2027-01-20T10:00:00.000Z" });
-    expect(subscriptions()[0]).toMatchObject({ trial_days: 90, trial_ends_at: "2027-01-20T10:00:00.000Z", next_billing_at: "2027-01-20T10:00:00.000Z" });
+    expect(result).toMatchObject({ success: true, offerCode: "pilot_2026", trialDays: 60, nextBillingAt: "2026-12-21T10:00:00.000Z" });
+    expect(subscriptions()[0]).toMatchObject({ trial_days: 60, trial_ends_at: "2026-12-21T10:00:00.000Z", next_billing_at: "2026-12-21T10:00:00.000Z" });
   });
 
   it("a yearly plan keeps its price snapshot; the first planned billing is still the end of the trial", async () => {

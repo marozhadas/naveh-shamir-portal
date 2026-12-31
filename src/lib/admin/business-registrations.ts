@@ -3,7 +3,7 @@ import { createAdminSupabaseClient } from "@/lib/supabase/admin-client";
 import { generateManagementToken, hashManagementToken } from "@/utils/management-token";
 import type { BusinessRegistrationRow, BusinessRegistrationStatus } from "@/types/business-registration";
 import type { BusinessSubscriptionRow } from "@/types/subscription";
-import type { OfferCode } from "@/data/subscription-offers";
+import { NEW_BUSINESS_DAYS } from "@/utils/is-new-business";
 
 export async function listAllRegistrations(): Promise<BusinessRegistrationRow[]> {
   const supabase = createAdminSupabaseClient();
@@ -24,6 +24,28 @@ export async function listPendingRegistrations(limit?: number): Promise<Business
 export async function countPendingRegistrations(): Promise<number> {
   const supabase = createAdminSupabaseClient();
   const { count, error } = await supabase.from("business_registrations").select("*", { count: "exact", head: true }).eq("status", "pending");
+  if (error) throw new Error(error.message);
+  return count ?? 0;
+}
+
+/** "New" = registered in the last NEW_BUSINESS_DAYS (and not rejected), plus anything still waiting for approval. */
+function newRegistrationsFilter(now: Date = new Date()): string {
+  const since = new Date(now.getTime() - NEW_BUSINESS_DAYS * 24 * 60 * 60 * 1000).toISOString();
+  return `status.eq.pending,and(status.neq.rejected,created_at.gte.${since})`;
+}
+
+export async function listNewRegistrations(limit?: number): Promise<BusinessRegistrationRow[]> {
+  const supabase = createAdminSupabaseClient();
+  let query = supabase.from("business_registrations").select("*").or(newRegistrationsFilter()).order("created_at", { ascending: false });
+  if (limit) query = query.limit(limit);
+  const { data, error } = await query;
+  if (error) throw new Error(error.message);
+  return data ?? [];
+}
+
+export async function countNewRegistrations(): Promise<number> {
+  const supabase = createAdminSupabaseClient();
+  const { count, error } = await supabase.from("business_registrations").select("*", { count: "exact", head: true }).or(newRegistrationsFilter());
   if (error) throw new Error(error.message);
   return count ?? 0;
 }
@@ -155,15 +177,17 @@ export async function deleteRegistration(id: string): Promise<void> {
 }
 
 /**
- * The one dedicated write path for the business's benefit group (offer) — only ever called from
- * changeBusinessOfferAction, which checks that no subscription exists yet and writes the audit
- * log. The database also refuses this UPDATE once a subscription row exists (trigger
- * prevent_offer_change_after_subscription), so a trial's offer cannot be moved from anywhere.
+ * The one write path for the pilot mark (business_registrations.offer_code + the running trial's dates), done atomically in the database by
+ * set_business_pilot (supabase/pending-migrations/20261231000000_pilot_group.sql). Returns the function's result code.
  */
-export async function updateRegistrationOffer(id: string, offerCode: OfferCode): Promise<void> {
-  const supabase = createAdminSupabaseClient();
-  const { error } = await supabase.from("business_registrations").update({ offer_code: offerCode }).eq("id", id);
+export async function setRegistrationPilot(id: string, pilot: boolean): Promise<string> {
+  // the function is not in the generated database types until the migration is applied
+  const supabase = createAdminSupabaseClient() as unknown as {
+    rpc: (name: string, args: Record<string, unknown>) => PromiseLike<{ data: string | null; error: { message: string } | null }>;
+  };
+  const { data, error } = await supabase.rpc("set_business_pilot", { p_registration_id: id, p_pilot: pilot });
   if (error) throw new Error(error.message);
+  return data ?? "unknown";
 }
 
 /** Admin-only switch for sandbox billing tests (see lib/payme/flow-access.ts). Callers: changeBusinessBillingTestAction, which also writes the audit log. */

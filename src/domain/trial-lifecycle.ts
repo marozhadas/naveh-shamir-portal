@@ -71,7 +71,7 @@ export function trialLifecycleDates(trialStartedAt: string | null, trialEndsAt: 
   const fixedPurge = purgeDueAt ? new Date(purgeDueAt).getTime() : NaN;
   const purgeAt = Number.isFinite(fixedPurge) ? fixedPurge : end + TRIAL_LIFECYCLE.purgeAfterDowngradeDays * DAY_MS;
   return {
-    paymentLinkAt: new Date(start + TRIAL_LIFECYCLE.paymentLinkDay * DAY_MS),
+    paymentLinkAt: new Date(end - TRIAL_LIFECYCLE.paymentLinkDaysBeforeEnd * DAY_MS),
     trialEndsAt: new Date(end),
     purgeWarningAt: new Date(purgeAt - TRIAL_LIFECYCLE.purgeWarningDaysBefore * DAY_MS),
     purgeAt: new Date(purgeAt),

@@ -230,13 +230,13 @@ describe("admin approval = activation - activateRegistrationOnApproval", () => {
     if (result.success) expect(result).toMatchObject({ offerCode: "launch_standard", trialDays: 14 });
   });
 
-  it("Pilot offer (chosen by the admin before approving): 90 days", async () => {
+  it("Pilot offer (chosen by the admin before approving): 60 days", async () => {
     db.registration = { ...REGISTRATION, offer_code: "pilot_2026" };
     const result = await approve();
     expect(result.success).toBe(true);
-    expect((generateSubscription.mock.calls[0][0] as Record<string, unknown>).startDate).toBe("06/01/2027");
-    expect(ops("business_subscriptions", "insert")[0].payload).toMatchObject({ offer_code: "pilot_2026", trial_days: 90 });
-    if (result.success) expect(result).toMatchObject({ offerCode: "pilot_2026", trialDays: 90 });
+    expect((generateSubscription.mock.calls[0][0] as Record<string, unknown>).startDate).toBe("07/12/2026");
+    expect(ops("business_subscriptions", "insert")[0].payload).toMatchObject({ offer_code: "pilot_2026", trial_days: 60 });
+    if (result.success) expect(result).toMatchObject({ offerCode: "pilot_2026", trialDays: 60 });
   });
 
   it("premium yearly: yearly premium snapshot", async () => {

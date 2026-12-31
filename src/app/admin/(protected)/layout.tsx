@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { getAdminId, isAdminAuthenticated } from "@/lib/admin-session";
 import { isSupabaseAdminConfigured } from "@/lib/supabase/admin-client";
 import { countOpenNotifications, listRecentNotifications } from "@/lib/admin/notifications";
-import { countPendingRegistrations } from "@/lib/admin/business-registrations";
+import { countNewRegistrations } from "@/lib/admin/business-registrations";
 import { getAdminNotificationPreferences } from "@/lib/admin/preferences";
 import { AdminShell } from "@/components/admin/AdminShell/AdminShell";
 import styles from "./protected-layout.module.css";
@@ -25,16 +25,16 @@ export default async function AdminProtectedLayout({ children }: { children: Rea
   }
 
   const adminId = getAdminId();
-  const [openNotificationsCount, pendingBusinessesCount, recentNotifications, preferences] = await Promise.all([
+  const [openNotificationsCount, newBusinessesCount, recentNotifications, preferences] = await Promise.all([
     countOpenNotifications(),
-    countPendingRegistrations(),
+    countNewRegistrations(),
     listRecentNotifications(adminId, 5),
     getAdminNotificationPreferences(adminId),
   ]);
 
   return (
     <AdminShell
-      initialSnapshot={{ openNotificationsCount, pendingBusinessesCount, recentNotifications }}
+      initialSnapshot={{ openNotificationsCount, newBusinessesCount, recentNotifications }}
       soundEnabled={preferences.soundEnabled}
     >
       {children}

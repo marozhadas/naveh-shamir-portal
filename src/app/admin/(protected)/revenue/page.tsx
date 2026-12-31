@@ -222,7 +222,7 @@ export default async function AdminRevenuePage({ searchParams }: { searchParams:
                 <span className={styles.kpiValue}>{kpis.trialing.total}</span>
                 <span className={styles.kpiLabel}>בתקופת ניסיון</span>
                 <span className={styles.kpiNote}>
-                  {kpis.trialing.standard} רגילים (14 ימים) · {kpis.trialing.pilot} פיילוט (90 ימים)
+                  {kpis.trialing.standard} רגילים (14 ימים) · {kpis.trialing.pilot} פיילוט (60 ימים)
                 </span>
               </div>
               <div className={`${styles.kpi} ${kpis.failedNow > 0 ? styles.kpiWarn : ""}`}>
@@ -285,7 +285,7 @@ export default async function AdminRevenuePage({ searchParams }: { searchParams:
               <div><dt>מנויים משלמים חדשים</dt><dd>{summary.newPayingSubscriptions}</dd></div>
               <div><dt>תקופות ניסיון שהתחילו</dt><dd>{summary.trialsStarted.total} <small>({summary.trialsStarted.standard} רגילים · {summary.trialsStarted.pilot} פיילוט)</small></dd></div>
               <div><dt>ניסיון → משלם (רגיל, 14 ימים)</dt><dd>{conversionText(summary.conversion.standard)}</dd></div>
-              <div><dt>ניסיון → משלם (פיילוט, 90 ימים)</dt><dd>{conversionText(summary.conversion.pilot)}</dd></div>
+              <div><dt>ניסיון → משלם (פיילוט, 60 ימים)</dt><dd>{conversionText(summary.conversion.pilot)}</dd></div>
               <div><dt>ביטולים</dt><dd>{summary.cancellations}</dd></div>
               <div><dt>חיובים שנכשלו</dt><dd>{summary.failedPayments}</dd></div>
               <div><dt>חיובים שהוחזרו (התאוששו)</dt><dd>{summary.recoveredPayments}</dd></div>
@@ -432,7 +432,7 @@ export default async function AdminRevenuePage({ searchParams }: { searchParams:
         <section className={styles.block} aria-labelledby="trials-heading">
           <h2 id="trials-heading" className={styles.blockTitle}>תקופות ניסיון ({trials.length})</h2>
           <p className={styles.kpiNote}>
-            {computeTrialSplit(data.subscriptions).standard} רגילים (14 ימים) · {computeTrialSplit(data.subscriptions).pilot} פיילוט (90 ימים) בניסיון כרגע. הנתונים לקוחים מה-snapshot שנשמר במנוי, לא מההצעה הנוכחית.
+            {computeTrialSplit(data.subscriptions).standard} רגילים (14 ימים) · {computeTrialSplit(data.subscriptions).pilot} פיילוט (60 ימים) בניסיון כרגע. הנתונים לקוחים מה-snapshot שנשמר במנוי, לא מההצעה הנוכחית.
           </p>
           {trials.length === 0 ? (
             <p className={styles.empty}>עדיין לא הופעלה תקופת ניסיון באף עסק.</p>
@@ -448,7 +448,7 @@ export default async function AdminRevenuePage({ searchParams }: { searchParams:
                       <td><Link href={`/admin/businesses/${s.businessId}`}>{s.businessName}</Link></td>
                       <td>{planLabel(s.planId)}</td>
                       <td>{offerOf(s) === "pilot" ? "פיילוט" : "רגיל"}</td>
-                      <td>{s.trialDays ?? (offerOf(s) === "pilot" ? 90 : 30)}</td>
+                      <td>{s.trialDays ?? (offerOf(s) === "pilot" ? 60 : 30)}</td>
                       <td>{fmtDate(s.trialStartedAt)}</td>
                       <td>{fmtDate(s.trialEndsAt)}</td>
                       <td>{s.status === "trialing" ? `${daysLeft(s.trialEndsAt, now)} ימים` : SUBSCRIPTION_STATUS_HE[s.status]}</td>
@@ -562,7 +562,7 @@ function SubscriptionRow({ sub }: { sub: RevenueSubscription }) {
       <td>{planLabel(sub.planId)}</td>
       <td>{intervalLabel(sub.interval)}</td>
       <td>{ils(sub.priceIls)}{sub.isLaunchPrice ? <span className={styles.launch}> מחיר השקה</span> : null}</td>
-      <td>{pilotRow ? "פיילוט" : "רגיל"} · {sub.trialDays ?? (pilotRow ? 90 : 30)} ימים</td>
+      <td>{pilotRow ? "פיילוט" : "רגיל"} · {sub.trialDays ?? (pilotRow ? 60 : 30)} ימים</td>
       <td>{SUBSCRIPTION_STATUS_HE[sub.status]}</td>
       <td>{fmtDate(sub.trialEndsAt)}</td>
       {/* A SUMIT trial carries only a PLANNED date (the end of the trial); billing is not connected, so no billing date is shown. */}

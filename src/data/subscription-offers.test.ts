@@ -6,15 +6,15 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const NOW = new Date("2026-10-08T09:00:00.000Z");
 
 describe("subscription offers", () => {
-  it("defines the standard offer as 14 trial days and the pilot as 90", () => {
+  it("defines the standard offer as 14 trial days and the pilot as 60", () => {
     expect(SUBSCRIPTION_OFFERS.launch_standard.trialDays).toBe(14);
-    expect(SUBSCRIPTION_OFFERS.pilot_2026.trialDays).toBe(90);
+    expect(SUBSCRIPTION_OFFERS.pilot_2026.trialDays).toBe(60);
     expect(TRIAL_DAYS).toBe(14);
   });
 
   it("labels the offers for the admin and the owner", () => {
     expect(SUBSCRIPTION_OFFERS.launch_standard.trialLabel).toBe("14 ימי ניסיון");
-    expect(SUBSCRIPTION_OFFERS.pilot_2026.trialLabel).toBe("90 ימי ניסיון — הטבת פיילוט");
+    expect(SUBSCRIPTION_OFFERS.pilot_2026.trialLabel).toBe("חודשיים מתנה — הטבת פיילוט");
   });
 
   it("never trusts an unknown offer: it falls back to the standard (shorter) one", () => {
@@ -23,7 +23,7 @@ describe("subscription offers", () => {
     expect(isOfferCode(true)).toBe(false);
     expect(getOffer("pilot=true").code).toBe("launch_standard");
     expect(getOffer(undefined).code).toBe("launch_standard");
-    expect(getTrialDaysForOffer("90")).toBe(14);
+    expect(getTrialDaysForOffer("60")).toBe(14);
   });
 
   it("computes the trial window from the offer only", () => {
@@ -34,8 +34,8 @@ describe("subscription offers", () => {
 
     const pilot = computeTrialWindow("pilot_2026", NOW);
     expect(pilot.offerCode).toBe("pilot_2026");
-    expect(pilot.trialDays).toBe(90);
-    expect(new Date(pilot.trialEndsAt).getTime() - NOW.getTime()).toBe(90 * DAY_MS);
+    expect(pilot.trialDays).toBe(60);
+    expect(new Date(pilot.trialEndsAt).getTime() - NOW.getTime()).toBe(60 * DAY_MS);
   });
 });
 
@@ -56,7 +56,7 @@ describe("offer × plan × billing interval", () => {
 
         // Prices live in subscription-pricing.ts only — an offer carries no price of its own.
         expect(computeTrialWindow("launch_standard", NOW).trialDays).toBe(14);
-        expect(computeTrialWindow("pilot_2026", NOW).trialDays).toBe(90);
+        expect(computeTrialWindow("pilot_2026", NOW).trialDays).toBe(60);
       });
     }
   }

@@ -146,11 +146,11 @@ describe("startRealBusinessTrialWithPaymentMethod - the PayMe sandbox flow", () 
     expect(inserted("business_subscriptions")).toMatchObject({ offer_code: "launch_standard", trial_days: 14 });
   });
 
-  it("pilot offer: 90 days", async () => {
+  it("pilot offer: 60 days", async () => {
     db.registration = { ...REGISTRATION, offer_code: "pilot_2026" };
     await start();
-    expect((generateSubscription.mock.calls[0][0] as Record<string, unknown>).startDate).toBe("06/01/2027");
-    expect(inserted("business_subscriptions")).toMatchObject({ offer_code: "pilot_2026", trial_days: 90 });
+    expect((generateSubscription.mock.calls[0][0] as Record<string, unknown>).startDate).toBe("07/12/2026");
+    expect(inserted("business_subscriptions")).toMatchObject({ offer_code: "pilot_2026", trial_days: 60 });
   });
 
   it("stores the PayMe subscription id and the full snapshot, and activates the plan only then", async () => {

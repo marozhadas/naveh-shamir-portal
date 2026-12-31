@@ -179,7 +179,7 @@ export function PaymentMethodTrialForm({ hostedFieldsKey, testMode, trialDays, p
     <div className={styles.form}>
       {registrationId ? (
         <p className={styles.lead}>
-          הזינו אמצעי תשלום כדי להשלים את ההרשמה. <strong>לא מתבצע חיוב עכשיו.</strong> לאחר שהצוות יאשר את העסק תתחיל תקופת ניסיון ({TRIAL_DAYS} ימים, או 90 ימים בהטבת פיילוט), ולאחריה יתבצע חיוב לפי המסלול שנבחר ({priceLabel}, מחיר השקה), בהתאם לתנאים.
+          הזינו אמצעי תשלום כדי להשלים את ההרשמה. <strong>לא מתבצע חיוב עכשיו.</strong> לאחר שהצוות יאשר את העסק תתחיל תקופת ניסיון ({TRIAL_DAYS} ימים, או 60 ימים בהטבת פיילוט), ולאחריה יתבצע חיוב לפי המסלול שנבחר ({priceLabel}, מחיר השקה), בהתאם לתנאים.
         </p>
       ) : (
         <p className={styles.lead}>
@@ -290,7 +290,7 @@ export function PaymentMethodTrialForm({ hostedFieldsKey, testMode, trialDays, p
         <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
         <span>
           {registrationId
-            ? `אני מאשר/ת: לא מתבצע חיוב עכשיו; לאחר אישור העסק תתחיל תקופת ניסיון (${TRIAL_DAYS} ימים, או 90 ימים בהטבת פיילוט); ולאחר תקופת הניסיון יתבצע חיוב לפי המסלול שנבחר, בהתאם לתנאי השימוש.`
+            ? `אני מאשר/ת: לא מתבצע חיוב עכשיו; לאחר אישור העסק תתחיל תקופת ניסיון (${TRIAL_DAYS} ימים, או 60 ימים בהטבת פיילוט); ולאחר תקופת הניסיון יתבצע חיוב לפי המסלול שנבחר, בהתאם לתנאי השימוש.`
             : "קראתי ואני מאשר/ת את תנאי השימוש ואת תנאי תקופת הניסיון והחיוב שלאחריה."}
         </span>
       </label>

@@ -53,7 +53,7 @@ export function AdminShell({ initialSnapshot, soundEnabled, children }: AdminShe
   return (
     <div className={styles.shell}>
       <AdminSidebar
-        pendingBusinessesCount={snapshot.pendingBusinessesCount}
+        newBusinessesCount={snapshot.newBusinessesCount}
         openNotificationsCount={snapshot.openNotificationsCount}
         mobileOpen={mobileNavOpen}
         onCloseMobile={() => setMobileNavOpen(false)}

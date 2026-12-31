@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Building2, Clock, Bell, MessageSquare, CreditCard, Search, Settings, Paintbrush } from "lucide-react";
 import { getAdminId } from "@/lib/admin-session";
 import { countOpenNotifications, listRecentNotifications } from "@/lib/admin/notifications";
-import { countApprovedRegistrations, countPendingRegistrations, listPendingRegistrations } from "@/lib/admin/business-registrations";
+import { countApprovedRegistrations, countNewRegistrations, listNewRegistrations } from "@/lib/admin/business-registrations";
 import { getCategoryLabel } from "@/data/business-categories";
 import { NOTIFICATION_TYPE_LABEL } from "@/utils/admin-notification-labels";
 import { formatNotificationDateTime, formatRelativeTime } from "@/utils/admin-notification-format";
@@ -15,12 +15,12 @@ export const dynamic = "force-dynamic";
 
 export default async function AdminDashboardPage() {
   const adminId = getAdminId();
-  const [approvedCount, pendingCount, openNotificationsCount, recentNotifications, pendingBusinesses] = await Promise.all([
+  const [approvedCount, newCount, openNotificationsCount, recentNotifications, newBusinesses] = await Promise.all([
     countApprovedRegistrations(),
-    countPendingRegistrations(),
+    countNewRegistrations(),
     countOpenNotifications(),
     listRecentNotifications(adminId, 5),
-    listPendingRegistrations(5),
+    listNewRegistrations(5),
   ]);
 
   return (
@@ -33,10 +33,10 @@ export default async function AdminDashboardPage() {
           <span className={styles.summaryValue}>{approvedCount}</span>
           <span className={styles.summaryLabel}>עסקים פעילים</span>
         </div>
-        <div className={`${styles.summaryCard} ${pendingCount > 0 ? styles.summaryCardAttention : ""}`}>
+        <div className={`${styles.summaryCard} ${newCount > 0 ? styles.summaryCardAttention : ""}`}>
           <Clock size={20} aria-hidden="true" className={styles.summaryIcon} />
-          <span className={styles.summaryValue}>{pendingCount}</span>
-          <span className={styles.summaryLabel}>עסקים שממתינים לאישור</span>
+          <span className={styles.summaryValue}>{newCount}</span>
+          <span className={styles.summaryLabel}>עסקים חדשים (14 ימים)</span>
         </div>
         <div className={`${styles.summaryCard} ${openNotificationsCount > 0 ? styles.summaryCardAttention : ""}`}>
           <Bell size={20} aria-hidden="true" className={styles.summaryIcon} />
@@ -105,23 +105,24 @@ export default async function AdminDashboardPage() {
 
         <section className={styles.section} aria-labelledby="pending-businesses-heading">
           <h2 id="pending-businesses-heading" className={styles.sectionTitle}>
-            עסקים שממתינים לאישור
+            עסקים חדשים
           </h2>
-          {pendingBusinesses.length === 0 ? (
-            <p className={styles.empty}>אין כרגע עסקים שממתינים לאישור</p>
+          {newBusinesses.length === 0 ? (
+            <p className={styles.empty}>אין עסקים חדשים ב-14 הימים האחרונים</p>
           ) : (
             <ul className={styles.pendingList}>
-              {pendingBusinesses.map((business) => (
+              {newBusinesses.map((business) => (
                 <li key={business.id} className={styles.pendingItem}>
                   <div className={styles.pendingInfo}>
                     <span className={styles.pendingName}>{business.business_name}</span>
                     <span className={styles.pendingMeta}>
                       {getCategoryLabel(business.category_id) ?? business.category_id} · {business.contact_name} ·{" "}
                       {formatNotificationDateTime(business.created_at)}
+                      {business.status === "pending" && " · ממתין לאישור"}
                     </span>
                   </div>
                   <Button href={`/admin/businesses/${business.id}`} variant="secondary" size="compact">
-                    לבדיקה
+                    לצפייה
                   </Button>
                 </li>
               ))}
