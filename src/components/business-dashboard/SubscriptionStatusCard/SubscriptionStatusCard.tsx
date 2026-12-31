@@ -99,9 +99,9 @@ export function SubscriptionStatusCard({
 
   if (access.reason === "trial-active" && access.daysRemainingInTrial !== null) {
     return (
-      <div className={`${styles.card} ${styles.positive}`}>
+      <div className={`${styles.card} ${styles.trial}`}>
         <p className={styles.title}>{subscription.trialDays ?? trialDays} ימי הניסיון שלכם פעילים</p>
-        <TrialProgressBar daysRemaining={access.daysRemainingInTrial} />
+        <TrialProgressBar daysRemaining={access.daysRemainingInTrial} totalDays={subscription.trialDays ?? trialDays} />
         {variant === "full" && isRealSubscription && (
           <div className={styles.ctaRow}>
             <Button href="/business/dashboard/profile" variant="secondary" size="compact">
